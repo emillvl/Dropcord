@@ -25,6 +25,8 @@ from .transfer import Seed, Transfer
 from .urls import origin, validate_url
 from .windows import known_folder, media_folder
 
+_VIDEO_COPY_ERROR = "Can't copy videos to the clipboard."
+
 
 @dataclass(slots=True)
 class Prepared:
@@ -159,6 +161,8 @@ async def _deliver(
     http: Http, choice: Discovery, command: Command, job: Job, clipboard: Clipboard | None
 ) -> int:
     items = choice.result.items
+    if command.mode is Mode.COPY and any(item.kind is Kind.VIDEO for item in items):
+        raise DropError(Exit.CLIPBOARD, _VIDEO_COPY_ERROR)
     semaphore = asyncio.Semaphore(3)
     stop = asyncio.Event()
     job.state("DOWNLOADING")
@@ -193,6 +197,8 @@ async def _deliver(
         raise next((error for error in failures if error.stops_discovery), failures[0])
     job.state("READY")
     if command.mode is Mode.COPY:
+        if any(item.media.kind is Kind.VIDEO for item in valid):
+            raise DropError(Exit.CLIPBOARD, _VIDEO_COPY_ERROR)
         if failures:
             _report_failures(results)
             raise next(

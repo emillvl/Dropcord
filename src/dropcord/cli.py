@@ -21,7 +21,8 @@ Examples
   drop "https://example.org/photo.jpg" --copy
   drop "https://example.org/video.mp4" --out ".\\Media"
 
-Quote the complete URL. --info inspects available media. --clean reclaims eligible cache files.
+Quote the complete URL. Use default save or --out for videos.
+--info inspects available media. --clean reclaims eligible cache files.
 """
 
 

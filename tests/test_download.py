@@ -239,11 +239,35 @@ def test_video_and_peertube(invoke, server, movie):
     assert server.counts["GET", "/api/v1/videos/" + PEERTUBE_ID] == 1
 
 
-def test_mixed_collection_copy(invoke, server, movie):
+def test_mixed_collection_requires_save(invoke, server, movie):
     run, out, _, clipboard = invoke
-    assert run("/gallery/mixed", "--copy") == 0
-    assert [path.read_bytes() for path in clipboard.paths] == [server.png, server.video]
+    assert run("/gallery/mixed", "--copy") == Exit.CLIPBOARD
+    assert not clipboard.writes
+    assert clipboard.text.endswith("source-a.example/")
     assert not out.exists()
+    assert run("/gallery/mixed", "--out", str(out)) == 0
+    assert (out / "Fixture gallery.png").read_bytes() == server.png
+    assert (out / "Fixture gallery.mp4").read_bytes() == server.video
+
+
+def test_video_copy_reports_error_without_changing_clipboard_or_saving(
+    invoke, server, movie, monkeypatch
+):
+    _, out, root, clipboard = invoke
+
+    def destination(_kind):
+        pytest.fail("Video --copy must not enter destination handling")
+
+    monkeypatch.setattr(app, "media_folder", destination)
+    command = parse([server.base + "/clip.mp4", "--copy"])
+    with pytest.raises(DropError) as failure:
+        app.run_at(command, root, fixture=server.network_origin)
+    assert failure.value.code == Exit.CLIPBOARD
+    assert str(failure.value) == "Can't copy videos to the clipboard."
+    assert clipboard.text.endswith("source-a.example/")
+    assert not clipboard.writes
+    assert not out.exists()
+    assert not list((root / "cache/clipboard").iterdir())
 
 
 def test_dynamic_page(invoke, server):
