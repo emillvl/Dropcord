@@ -7,7 +7,7 @@ from pathlib import Path
 from .errors import DropError, Exit
 from .urls import input_url
 
-HELP = '''Dropcord saves media you have permission to download.
+HELP = """Dropcord saves media you have permission to download.
 
 Usage
   drop "<url>"
@@ -22,7 +22,7 @@ Examples
   drop "https://example.org/video.mp4" --out ".\\Media"
 
 Quote the complete URL. --info inspects available media. --clean reclaims eligible cache files.
-'''
+"""
 
 
 class Mode(StrEnum):
@@ -51,7 +51,9 @@ def parse(args: Sequence[str]) -> Command:
             return Command(Mode.COPY, raw, input_url(raw))
         case (raw, "--info") if not raw.startswith("-"):
             return Command(Mode.INFO, raw, input_url(raw))
-        case (raw, "--out", folder) if not raw.startswith("-") and folder and not folder.startswith("--"):
+        case (raw, "--out", folder) if (
+            not raw.startswith("-") and folder and not folder.startswith("--")
+        ):
             return Command(Mode.SAVE, raw, input_url(raw), Path(folder))
         case (raw,) if not raw.startswith("-"):
             return Command(Mode.SAVE, raw, input_url(raw))
@@ -62,7 +64,7 @@ def parse(args: Sequence[str]) -> Command:
 def main(argv: Sequence[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if reconfigure := getattr(stream, "reconfigure", None):
-            reconfigure(errors="backslashreplace")
+            reconfigure(encoding="utf-8", errors="backslashreplace")
     try:
         command = parse(sys.argv[1:] if argv is None else argv)
     except DropError as error:

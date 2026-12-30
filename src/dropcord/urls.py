@@ -51,7 +51,9 @@ def validate_url(value: str) -> str:
             raise ValueError
         parsed.hostname.encode("idna")
     except ValueError as error:
-        raise DropError(Exit.USAGE, "Expected an absolute HTTP or HTTPS URL without credentials.") from error
+        raise DropError(
+            Exit.USAGE, "Expected an absolute HTTP or HTTPS URL without credentials."
+        ) from error
     return value
 
 
@@ -68,6 +70,8 @@ def resource_url(base: str, value: object) -> str | None:
 def origin(value: str) -> tuple[str, str, int]:
     parsed = urlsplit(value)
     host = parsed.hostname or ""
-    return parsed.scheme, host.encode("idna").decode("ascii").rstrip("."), (
-        parsed.port or (443 if parsed.scheme == "https" else 80)
+    return (
+        parsed.scheme,
+        host.encode("idna").decode("ascii").rstrip("."),
+        (parsed.port or (443 if parsed.scheme == "https" else 80)),
     )

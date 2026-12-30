@@ -8,7 +8,9 @@ import pytest
 from dropcord.cli import Mode, main, parse
 from dropcord.errors import DropError
 
-REEL = "https://www.instagram.com/reel/Dg5d-BBIU0x/?utm_source=ig_web_copy_link&gwpx=NTc4MTIwNjQ2YQ=="
+REEL = (
+    "https://www.instagram.com/reel/Dg5d-BBIU0x/?utm_source=ig_web_copy_link&gwpx=NTc4MTIwNjQ2YQ=="
+)
 SIGNED = "https://example.org/Çiçek%20x%2F?part=a%2Bb&part=a==&bang=!xyz!#preserve"
 
 
@@ -41,13 +43,29 @@ def test_exact_commands(args, mode, target):
 @pytest.mark.parametrize(
     "args",
     [
-        [], ["--copy"], ["-"], ["--version"], ["-h"], [SIGNED, "--cop"], [SIGNED, "--all"],
-        [SIGNED, "--out"], [SIGNED, "--out", ""], [SIGNED, "--out", "--info"],
-        [SIGNED, "--copy", "--info"], [SIGNED, "--copy", "--copy"], ["--copy", SIGNED],
-        [SIGNED, REEL], [SIGNED, "--help"], ["file:///C:/test.png"], ["https://user@site.test/x"],
-        ["[https://example.org/photo](bad"], ["[a](https://example.org/photo) trailing"],
-        ["https://example.org\\@evil.test/"], ["https://example.org/white space"],
-        ["[x](https://example.org/a b)"], ["https://example.org:99999/a"],
+        [],
+        ["--copy"],
+        ["-"],
+        ["--version"],
+        ["-h"],
+        [SIGNED, "--cop"],
+        [SIGNED, "--all"],
+        [SIGNED, "--out"],
+        [SIGNED, "--out", ""],
+        [SIGNED, "--out", "--info"],
+        [SIGNED, "--copy", "--info"],
+        [SIGNED, "--copy", "--copy"],
+        ["--copy", SIGNED],
+        [SIGNED, REEL],
+        [SIGNED, "--help"],
+        ["file:///C:/test.png"],
+        ["https://user@site.test/x"],
+        ["[https://example.org/photo](bad"],
+        ["[a](https://example.org/photo) trailing"],
+        ["https://example.org\\@evil.test/"],
+        ["https://example.org/white space"],
+        ["[x](https://example.org/a b)"],
+        ["https://example.org:99999/a"],
     ],
 )
 def test_invalid_commands_stop_before_runtime(args, monkeypatch, capsys):
