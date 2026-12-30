@@ -10,8 +10,8 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 include(cmake/Dependencies.cmake)
 
 add_library(dropcore STATIC
-    src/app.cpp src/cli.cpp src/clipboard.cpp src/common.cpp src/download.cpp src/http.cpp
-    src/media.cpp src/resolve.cpp src/storage.cpp)
+    src/app.cpp src/cli.cpp src/clipboard.cpp src/common.cpp src/discovery.cpp src/download.cpp
+    src/http.cpp src/media.cpp src/metadata.cpp src/platforms.cpp src/resolve.cpp src/storage.cpp)
 target_include_directories(dropcore PUBLIC src)
 target_compile_features(dropcore PUBLIC cxx_std_23)
 target_compile_definitions(dropcore PUBLIC

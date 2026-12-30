@@ -1,5 +1,8 @@
 #include "resolve.hpp"
 
+#include "discovery.hpp"
+#include "platforms.hpp"
+
 #include <algorithm>
 #include <format>
 #include <tuple>
@@ -8,6 +11,7 @@ namespace drop {
 namespace {
 
 constexpr std::size_t probe_limit = 8192;
+constexpr std::size_t page_limit = 2 * 1024 * 1024;
 
 std::uint64_t area(const Candidate& candidate) {
     return static_cast<std::uint64_t>(candidate.width) * candidate.height;
@@ -37,6 +41,10 @@ Response head(Http& http, const Scope& scope, const Url& url) {
 bool declared_file(const Headers& headers) {
     return headers.attachment() || format_hint(headers.type) != Format::unknown ||
         protocol_hint(headers.type) != Protocol::file;
+}
+
+bool declared_html(const Headers& headers) {
+    return headers.type == "text/html" || headers.type == "application/xhtml+xml";
 }
 
 Resolution direct(const Url& original, const Response& response, Media media = {}) {
@@ -77,6 +85,60 @@ std::pair<Response, std::string> probe(Http& http, const Scope& scope, const Res
     });
 }
 
+Resolution generic(Http& http, const Scope& scope, const Url& original, const Response& response,
+                   std::string prefix) {
+    const auto total = response.headers.content_range ? response.headers.content_range->total
+                                                       : response.headers.length;
+    if (total && *total > page_limit) {
+        throw Error(Exit::unsupported, "The webpage exceeded the metadata size limit.");
+    }
+    auto page = response.url;
+    if ((total && *total > prefix.size()) || response.stopped) {
+        auto [downloaded, body] = read_text(http, scope, page, page_limit, "text/html, application/xhtml+xml");
+        page = std::move(downloaded.url);
+        prefix = std::move(body);
+        if (platform_page_host(page.host)) {
+            throw Error(Exit::unsupported, "The link points to an unsupported platform page.");
+        }
+    }
+    auto found = discover_html(page, scope, prefix);
+    rank_candidates(found.candidates);
+    unsigned probes = 0;
+    bool withheld = found.has_restrictions;
+    for (auto& candidate : found.candidates) {
+        if (candidate.authority != Authority::none) {
+            continue;
+        }
+        withheld = true;
+        if (probes >= 6) {
+            continue;
+        }
+        ++probes;
+        try {
+            const auto metadata = head(http, scope, candidate.url);
+            if (metadata.headers.success() && metadata.headers.attachment() &&
+                !declared_html(metadata.headers) && !platform_page_host(metadata.url.host)) {
+                candidate.url = metadata.url;
+                candidate.authority = Authority::attachment;
+                candidate.size = metadata.headers.length;
+                candidate.filename = suggested_filename(metadata.headers.disposition);
+            }
+        } catch (const Error& error) {
+            if (error.code == Exit::cancelled || error.code == Exit::rate_limit) {
+                throw;
+            }
+        }
+    }
+    std::erase_if(found.candidates, [](const auto& candidate) { return candidate.authority == Authority::none; });
+    if (found.candidates.empty()) {
+        if (withheld) {
+            throw Error(Exit::authorization, "The webpage did not offer permission to download its media.");
+        }
+        throw Error(Exit::unsupported, "No supported downloadable media was found.");
+    }
+    return {"Webpage", original, page, std::move(found.title), {}, std::move(found.candidates)};
+}
+
 }  // namespace
 
 Candidate make_candidate(Url url, std::string mime) {
@@ -94,9 +156,18 @@ Resolution resolve(Http& http, const Scope& scope, const Url& url, bool info) {
     if (platform_page_host(url.host)) {
         throw Error(Exit::unsupported, "This platform page has no supported authorized download interface.");
     }
+    if (auto platform = resolve_platform(http, scope, url)) {
+        return std::move(*platform);
+    }
     const auto initial = head(http, scope, url);
     if (platform_page_host(initial.url.host)) {
         throw Error(Exit::unsupported, "The link points to an unsupported platform page.");
+    }
+    if (initial.url.text != url.text) {
+        if (auto platform = resolve_platform(http, scope, initial.url)) {
+            platform->original = url;
+            return std::move(*platform);
+        }
     }
     if (declared_file(initial.headers)) {
         return direct(url, initial);
@@ -119,6 +190,9 @@ Resolution resolve(Http& http, const Scope& scope, const Url& url, bool info) {
             result.candidates.front().protocol = Protocol::dash;
         }
         return result;
+    }
+    if (declared_html(response.headers) || is_html(prefix)) {
+        return generic(http, scope, url, response, prefix);
     }
     throw Error(Exit::unsupported, "No supported downloadable media was found.");
 }
