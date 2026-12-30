@@ -1,21 +1,8 @@
-# Dropcord release notes
+# Dropcord 0.4.0
 
-## 0.2.1
-
-- Pass a hyphen in place of a URL to read a pasted line or standard input. Ampersands in a pasted URL reach Dropcord as part of the link.
-- Check recognized platform pages for explicitly offered files or media-specific licenses. Direct Reddit and Pinterest image URLs were verified alongside X media URLs.
-
-## 0.2.0
-
-- Run drop with no arguments for help. All retrieval commands take the source URL on the command line. The explicit --copy option continues to copy the retrieved file.
-- Check X links for offered downloads and give a source-specific error when an X post supplies no file. Direct X media URLs use ordinary HTTP retrieval.
-
-## 0.1.0
-
-- Windows x64 CLI with direct retrieval, download-aware webpage discovery, and public API resolvers for Wikimedia Commons, Openverse, Internet Archive, and qualifying PeerTube watch links.
-- Known Folder and custom-folder delivery with Windows-safe filenames, collision handling, streamed writes, and media validation.
-- CF_HDROP for files and CF_DIBV5 for compatible still images, with temporary clipboard storage and active-reference protection during cleanup.
-- Metadata inspection, collection delivery, bounded concurrent transfers, safe redirects, Ctrl+C cancellation, and in-invocation resume with a strong ETag.
-- Finite clear HLS and static DASH assembly. Separate compatible audio and video can be stream-copied with an independently supplied FFmpeg executable.
-
-See the [compatibility matrix](COMPATIBILITY.md) for observed live and controlled results and the platform-page limits.
+- The Windows x64 ZIP bundles a Python runtime, both extractor libraries, media inspection tools, and headless Chromium. Start it with `Dropcord.cmd` or run `bin\drop.exe` directly.
+- Retrieval uses one explicit URL argument. The same terminal can run save, clipboard, custom-directory, info, cleanup, and help commands independently.
+- Default saves use the Windows Known Folder itself. The clipboard provides real files and a native image format for eligible still images. Video uses the save commands. SQLite tracks clipboard backing files and their retention.
+- Direct streaming supports safe redirects, strong-ETag resume, signature validation and collision-safe delivery. Clear finite streams are assembled with the original codecs where supported.
+- Authorized webpage discovery supports dedicated APIs, structured metadata, explicit links, relevant embeds, and isolated rendering. See [Source compatibility](COMPATIBILITY.md) for coverage and limits.
+- The reported Instagram Reel is covered by literal and Markdown argument regression tests. See [Windows acceptance](ACCEPTANCE.md) for what remains unresolved.

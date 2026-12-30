@@ -1,20 +1,19 @@
-# Performance measurements
+# Performance
 
-**2026-12-30**, Windows 11 26H2 build 26300, Intel Core i7-14650HX with 16 cores and 24 logical processors, and 15.6 GiB RAM. Dropcord 0.1.0 was an x64 MSVC Release build. The Node.js fixture served generated media over loopback and Dropcord saved to the local workspace. Measurements include Windows process launch and observed file delivery. The rates describe this PC’s loopback and local storage.
+Measured on 2026-12-30 on Windows 11 x64 build 26300 with an Intel Core i7-14650HX and 24 logical processors. `scripts/benchmark.py` starts a fresh CPython process per retrieval and serves generated images and PCM silence from a separate loopback process. Files were staged and saved on the local C: volume. The first three rows and the collection use the median of three runs. The 2 GiB case ran once. Timings exclude fixture generation and the final SHA-256 comparison.
 
-| Operation | Wall time | CPU time | Peak working set | Delivered bytes | Effective rate |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Small PNG | 32.1 ms | 15.6 ms | 14.98 MiB | 150 | — |
-| Medium BMP | 84.2 ms | 15.6 ms | 13.68 MiB | 3,145,782 | 35.6 MiB/s |
-| Large BMP | 232.9 ms | 140.6 ms | 13.70 MiB | 100,663,350 | 412.1 MiB/s |
-| Three concurrent medium BMP files | 39.2 ms | 78.1 ms | 15.20 MiB | 9,437,346 | 229.6 MiB/s |
+| Workload | Bytes transferred | First body sample | Resolution | Transfer | End to end | CPU time | Peak working set |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| PNG | 185 | 63 ms | 66 ms | 2 ms | 95 ms | 47 ms | 51.3 MiB |
+| 1024 × 768 BMP | 2,359,350 | 62 ms | 66 ms | 7 ms | 107 ms | 63 ms | 53.5 MiB |
+| 3072 × 3072 BMP | 28,311,606 | 65 ms | 69 ms | 64 ms | 218 ms | 188 ms | 86.3 MiB |
+| Three-image gallery | 555 | 64 ms | 98 ms | 13 ms combined | 341 ms | 94 ms | 51.7 MiB |
+| WAV over 2 GiB | 2,148,532,268 | 63 ms | 67 ms | 4.16 s | 6.05 s | 5.48 s | 52.6 MiB |
 
-- Process startup to completion of --version was a 23.6 ms median over nine launches.
-- Direct --info was a 37.2 ms median over seven launches. The fixture verified that a typed direct file used only HEAD.
-- The first media body callback was a 1.94 ms median over seven fresh loopback GETs, timed from the networking call in the test executable.
-- Clipboard input through process exit and availability of the image on the Windows clipboard took 48.1 ms for the synthetic PNG.
-- Ctrl+C to process exit took 84.7 ms with a partially written transfer in an isolated Windows console.
+The frozen executable's `--help` median process time was 180 ms in five runs. The large WAV transferred at about 492 MiB/s through loopback. Its peak working set was 52.6 MiB while staging and destination files used about 4.0 GiB combined. The saved SHA-256 matched the full fixture stream, including the WAV header. CPU time for that invocation was 5.48 s over 6.05 s of elapsed time, roughly 91% of one logical core. Image decoding accounted for the higher peak on the large BMP.
 
-The large-file transfer used about 2.5% of total logical CPU capacity over the measured interval. It reached 96.0 MiB of temporary media data at successful finalization, calculated from the validated byte length of the staged file. Three concurrent medium files accounted for up to 9.0 MiB of media staging in the shared destination. Temporary files are written incrementally and moved to their final names after validation. Clipboard files continue to occupy their retrieved byte size during cache retention.
+The collection reached three simultaneous fixture requests. Ctrl+C interrupted an in-progress transfer in an isolated console in 120 ms including the signal helper, returned exit 130, and left no final output or staging part. A 262,221-byte JPEG took 0.827 s from frozen `--copy` invocation through native clipboard publication, including the HTTPS request. Source response time and file size affect clipboard timings.
 
-Run tests/benchmark.ps1 with a Release drop.exe, the drop-unit executable, a running tests/fixture.mjs server, and a writable workspace destination to repeat the measurements. Windows CPU accounting is coarse at these durations. File-system caching and background load affect individual runs.
+```powershell
+.\.venv\Scripts\python.exe .\scripts\benchmark.py '.\extracted\bin\drop.exe' --large
+```

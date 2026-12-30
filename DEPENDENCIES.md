@@ -1,19 +1,22 @@
-# Build and dependency notices
+# Dependencies
 
-The portable Release ZIP contains the x64 Dropcord executable, documentation, and redistribution notices. The MSVC C and C++ runtimes used by Dropcord are linked statically. Windows supplies Schannel, Winsock, Known Folder and clipboard APIs, Windows Imaging Component, and XmlLite.
+The Windows x64 build uses CPython 3.13.17 from the official NuGet package. `build-inputs.json` records the exact input URLs and SHA-256 hashes. The two requirements locks name each compatible binary wheel and its SHA-256. Runtime dependencies are separated from packaging, lint, type-check, and test tools. [CPython Windows distribution](https://docs.python.org/3.13/using/windows.html#the-nuget-org-packages)
 
-| Component | Version | Use | License or distribution |
-| --- | --- | --- | --- |
-| libcurl | 8.24.0 | HTTP, HTTPS, URL parsing, and socket reuse. Built statically with Schannel. | curl license. See licenses/curl.txt. |
-| Lexbor | 3.0.0 | Parse HTML without executing JavaScript. Built statically. | Apache License 2.0 and upstream notice. See licenses/lexbor.txt and licenses/lexbor-notice.txt. |
-| JSON for Modern C++ | 3.12.0 | Bounded source metadata parsing. | MIT. See licenses/nlohmann-json.txt. |
-| Microsoft Windows APIs | Windows SDK 10.0.26100.0 at build time | TLS provider, file I/O, clipboard, image decoding, XML, process control, and platform folders. | Windows system components. |
-| FFmpeg and FFprobe | 8.0.1 used for testing | Generate silent fixtures, verify codec preservation, and optionally stream-copy split tracks. | The optional executable comes from a separate distribution. FFmpeg licensing varies by enabled components. [FFmpeg license documentation](https://ffmpeg.org/legal.html) |
+| Runtime component | Responsibility | License or notice |
+| --- | --- | --- |
+| CPython and SQLite | Frozen interpreter and persistence | Python Software Foundation license and bundled notices |
+| HTTPX, HTTPcore, AnyIO, Beautiful Soup | HTTP, async socket integration and bounded HTML inspection | BSD and MIT licenses |
+| defusedxml | Hardened DASH XML parsing | Python Software Foundation license |
+| Pillow | Image validation and native clipboard image buffers | HPND and bundled image-codec notices |
+| yt-dlp | Permit-gated video and format metadata | Unlicense for the Python wheel. See notices for upstream components. |
+| gallery-dl | Permit-gated gallery and carousel metadata | GPL-2.0-only |
+| Playwright and bundled Node.js | Isolated browser driver | Apache 2.0 and Node.js notices |
+| Chrome for Testing Headless Shell 161.0.8219.4 | Isolated dynamic page rendering | Included Chromium and third-party notices |
+| FFmpeg/ffprobe n8.1.4-54-gc9f829d653 | Local media inspection and stream-copy processing | Shared LGPL build with version 3 components enabled |
+| PyInstaller bootloader | Onedir executable | GPL 2.0 with the PyInstaller distribution exception |
 
-CMake, MSVC, Git, PowerShell 7, and Node.js are developer tools. FFmpeg is optional and supplied separately for operations requiring remuxing. A packaged Dropcord invocation requires only drop.exe and Windows system libraries for direct retrieval, webpage resolution, clipboard delivery, and compatible single-track assembly.
+Exact runtime wheel metadata and included license files are copied into `THIRD_PARTY_NOTICES` during packaging. The wheel sources are available from the associated PyPI release pages. The gallery-dl GPL-2.0-only source and its redistribution terms are relevant to public redistribution of this onedir bundle. The repository owner has not specified a Dropcord license grant. Resolve the first-party license and provision corresponding source under the applicable licenses before offering a public download. [gallery-dl upstream source](https://codeberg.org/mikf/gallery-dl), [PyInstaller license exception](https://pyinstaller.org/en/stable/license.html)
 
-## Rebuilding
+The FFmpeg archive ships separate DLLs and contains the upstream license list and build details. `ffmpeg.exe -version` reports the configuration and revision. The build script bundles the two needed executables and their DLLs; the upstream package's unrelated tools are unnecessary. Exact FFmpeg source revision `c9f829d653` and the versioned build recipe are linked below. Provide corresponding source, including applicable build scripts and dependency source, alongside any public binary offering. [FFmpeg source](https://github.com/FFmpeg/FFmpeg/tree/c9f829d653), [Versioned Windows build and source recipe](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-30-12-43), [FFmpeg licensing](https://ffmpeg.org/legal.html)
 
-Use the dependencies declared in [Dependencies.cmake](cmake/Dependencies.cmake). CMake verifies the SHA-256 before extraction. For an offline dependency cache, put the exact archives at .tools/sources with the filenames declared in that file. The archives are source inputs and can be kept separate from the checkout.
-
-The Release link uses deterministic timestamp generation. The packaging script sets ZIP entry timestamps to a stable value and writes a companion SHA-256. The x64 builds recorded in [Acceptance](ACCEPTANCE.md) used the same compiler, SDK, and pinned dependency archives.
+Chromium is supplied as the exact Headless Shell archive selected by the pinned Playwright wheel. Dropcord uses the wheel's bundled Node.js driver and executable paths resolved from the distribution. [Playwright browser packaging](https://playwright.dev/python/docs/browsers), [Chromium source](https://chromium.googlesource.com/chromium/src/+/refs/tags/161.0.8219.4)

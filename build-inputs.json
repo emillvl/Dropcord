@@ -1,0 +1,20 @@
+{
+  "python": {
+    "version": "3.13.17",
+    "file": "python.3.13.17.nupkg",
+    "url": "https://api.nuget.org/v3-flatcontainer/python/3.13.17/python.3.13.17.nupkg",
+    "sha256": "dce409744b088f94c6e37ba41f8100c384c27e029e843237364c602d30d475e5"
+  },
+  "ffmpeg": {
+    "version": "n8.1.4-54-gc9f829d653",
+    "file": "ffmpeg-n8.1.4-54-gc9f829d653-win64-lgpl-shared-8.1.zip",
+    "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-30-12-43/ffmpeg-n8.1.4-54-gc9f829d653-win64-lgpl-shared-8.1.zip",
+    "sha256": "49bb8e697667f0373ece75c10996d8ee6702017eda3c00d30167641a59c8efcc"
+  },
+  "chromium": {
+    "version": "161.0.8219.4",
+    "file": "chrome-headless-shell-161.0.8219.4-win64.zip",
+    "url": "https://cdn.playwright.dev/builds/cft/161.0.8219.4/win64/chrome-headless-shell-win64.zip",
+    "sha256": "2a8b03eba5c794105abffad9547d80c92264b30057a6191925bfe45e582234f3"
+  }
+}

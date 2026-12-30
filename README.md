@@ -1,139 +1,89 @@
 # Dropcord
 
-Dropcord is a Windows command-line utility for saving media you have permission to download. It accepts direct HTTP and HTTPS URLs, discovers downloads on ordinary webpages, and uses dedicated resolvers for selected public media APIs. It saves original files and can place them on the Windows clipboard for Ctrl+V.
+Dropcord is a portable Windows x64 command-line tool for saving media you have permission to download. Open `Dropcord.cmd`, enter a command with the complete URL, and press Enter. Copying a link by itself leaves Dropcord idle.
 
 ## Run Dropcord
 
-Open a new Command Prompt or PowerShell window and type drop. The installed command works from any directory once its folder is on your user Path. If you have the Dropcord Terminal shortcut, open it from the Start menu to get a command prompt with the same help.
+Extract the entire ZIP to a folder you control and double-click `Dropcord.cmd`. The `dropcord>` prompt uses the bundled executable for that session. Keep `bin` and `bin\_internal` together. Commands share the terminal's working directory, so relative `--out` paths resolve from the directory shown by `cd`.
 
-~~~console
-drop
-drop --version
-drop "https://pbs.twimg.com/media/FLe9Yu1XsAMMw96?format=jpg&name=900x900"
-~~~
-
-Supply the source URL as a command argument. Use --copy after a URL to put the resulting file on the clipboard.
-
-To paste an entire URL at the prompt, run drop with a hyphen in place of the URL. This works with links containing an ampersand in Command Prompt, since Dropcord reads the pasted line directly.
-
-~~~console
-drop - --copy
-~~~
-
-Paste the URL when Dropcord prints Paste URL and press Enter. Use drop - for a regular save or drop - --info to see the media the source supplies.
-
-## Install
-
-Extract the Windows x64 release ZIP to a directory you control. Run drop.exe from the extracted directory in PowerShell.
-
-~~~powershell
-.\drop.exe --version
-.\drop.exe 'https://openverse.org/image/9dd20162-ac3e-4442-ac1d-87014d785329'
-~~~
-
-Check the ZIP against its companion SHA-256 file with Get-FileHash -Algorithm SHA256. The package runs with the Windows system libraries. Split audio and video streams can require FFmpeg as described below.
-
-To use drop from any terminal, check for an existing command with Get-Command drop, drop.exe -All. If the name is free, add the extracted directory to your user Path and reopen the terminal.
-
-## Run from this repo
-
-### PowerShell
-
-~~~powershell
-.\drop.ps1 --help
-.\drop.ps1 'https://openverse.org/image/9dd20162-ac3e-4442-ac1d-87014d785329'
-.\drop.ps1 'https://openverse.org/image/9dd20162-ac3e-4442-ac1d-87014d785329' --copy
-~~~
-
-Use PowerShell 7 for these commands. If Windows PowerShell blocks scripts, use the batch launcher from Command Prompt.
-
-### Command Prompt
-
-~~~bat
-drop.cmd --help
-drop.cmd "https://openverse.org/image/9dd20162-ac3e-4442-ac1d-87014d785329"
-drop.cmd "https://openverse.org/image/9dd20162-ac3e-4442-ac1d-87014d785329" --copy
-~~~
-
-Both launchers accept the same options as drop.exe. They look for the executable next to the launcher, in the repo's Release output, then in the per-user Dropcord bin directory.
-
-## Commands
+```cmd
+drop "<url>"
+drop "<url>" --copy
+drop "<url>" --out "<directory>"
+drop "<url>" --info
+drop --clean
+drop --help
+```
 
 | Command | Result |
 | --- | --- |
-| drop &lt;url&gt; | Save to Dropcord inside the Windows Pictures, Videos, or Music Known Folder. |
-| drop | Print usage. |
-| drop - | Read one URL from the terminal or standard input and save its media. |
-| drop &lt;url&gt; --copy | Put the downloaded file on the Windows clipboard. |
-| drop &lt;url&gt; --out &lt;directory&gt; | Save to a custom directory, creating it if needed. |
-| drop &lt;url&gt; --info | List available representations and the metadata the source supplies. |
-| drop &lt;url&gt; --all | Get one representation of each relevant item in a supported collection. |
-| drop --clean | Remove expired temporary parts from the default folders and expired, unreferenced clipboard files. |
-| drop --version | Print the current version. |
-| drop --help | Print the available commands. |
+| `drop "<url>"` | Save images and animations in Pictures, video in Videos, and permitted audio in Music. Dropcord uses the configured Windows Known Folder. |
+| `--copy` | Prepare supported files for pasting. Use default save or `--out` for videos and collections containing video. |
+| `--out` | Create the requested directory if needed and save there. Existing filenames are preserved with numbered suffixes. |
+| `--info` | Inspect available formats, dimensions, codecs, durations and sizes when the source provides them. Uses metadata, manifests and bounded probes. |
+| `--clean` | Check for expired managed files and report reclaimed space. Runs locally. |
+| `--help` | Show the command forms and examples. |
 
-Quote each URL, especially when it contains an ampersand. A command can take up to 64 URLs. Dropcord processes up to three jobs concurrently. Ctrl+C cancels work in progress. Ordinary saves report completed items even if another item fails. A clipboard batch is prepared in full before it replaces the clipboard.
+```cmd
+drop "https://upload.wikimedia.org/wikipedia/commons/0/07/Honeycrisp-Apple.jpg" --out ".\Apples"
+drop "https://mdn.github.io/shared-assets/videos/flower.mp4" --info
+```
 
-~~~powershell
-drop 'https://archive.org/details/CarteDesDolmensEtHaouanetsDeBjaEtSesEnvirons.Tunisie' --info
-drop 'https://openverse.org/image/9dd20162-ac3e-4442-ac1d-87014d785329' --copy
-drop 'http://localhost:8443/album' --all --out '.\Album'
-~~~
+You can also run `C:\Tools\Dropcord\bin\drop.exe --help` directly. The application bundles Python, media tools, and the headless browser. It requires an Internet connection for remote sources.
 
-Dropcord uses the available resolution, frame rate, and bitrate to choose between variants of one item. If separate items have the same relevance, an interactive terminal can prompt for a choice. Redirected runs pick the first ranked item. Existing output files are preserved with numbered suffixes.
+### URLs in Command Prompt
 
-## Sources and formats
+Use double quotes around the whole link, including a Markdown link wrapper if present. Dropcord keeps the original argument and only unwraps a complete Markdown link with a clear destination. It preserves the supplied query order, repeated keys, escape sequences, and fragment during parsing. HTTP requests carry the query and omit the fragment as required by HTTP. Unicode characters may be encoded for transport by the HTTP client.
 
-The [compatibility matrix](COMPATIBILITY.md) includes actual results, authorized test material, and provider-specific limits.
+The launcher disables delayed expansion, which preserves `!` at its prompt. `cmd.exe` expands `%NAME%` references before Dropcord receives arguments, even inside quotes. Batch files apply additional percent expansion, so double literal percent signs there. For a URL containing a literal `%NAME%` pattern that collides with a defined variable, invoke `drop.exe` from PowerShell using a single-quoted argument. Dropcord cannot recover characters the shell has already changed.
 
-- **Direct files** include JPEG, PNG, APNG, GIF, WebP, AVIF, HEIF, HEIC, BMP, TIFF, MP4, MOV, MKV, WebM, AVI, MPEG, MPEG-TS, MP3, WAV, FLAC, AAC, M4A, Ogg, and Opus. Native clipboard image support depends on the Windows codecs available on the PC.
-- **Webpages** can expose media through download links, HTML media elements and responsive images, Open Graph, JSON-LD, and standard enclosures. A download signal or a recognized license must accompany page discovery. Dropcord ranks media associated with the main content and filters out common incidental assets. Creator credit and a recognized license are shown when available.
-- **Streams** include finite, clear HLS playlists and single-period static DASH. Dropcord supports compatible MPEG-TS and fragmented MP4 segment layouts. It can combine separate compatible audio and video tracks with FFmpeg stream copying. DASH coverage includes SegmentList and finite SegmentTemplate timelines. Live, encrypted, and unsupported segmented layouts return an error.
+## Sources and output
 
-Use a direct or signed URL only when you have permission to retain the file. Dropcord honors server access denials and recognized download-disabled declarations. It leaves site scripts unexecuted. Direct URL resolution follows HTTP and HTTPS redirects with TLS verification and network-address checks. Explicit loopback URLs are supported within the origin supplied to the command. Public URLs cannot redirect into loopback or private networks.
+Dropcord checks direct responses by file signature and validates files before delivery. For webpages it looks for the primary downloadable item through dedicated metadata APIs, HTML media elements, offered download links, structured metadata and relevant embeds. Pages need an explicit download signal or a recognized license. On permitted dynamic pages, an isolated headless browser can inspect same-origin scripts and the rendered page. Playback and thumbnail URLs alone are insufficient.
 
-For X, Instagram, and other recognized platforms, Dropcord checks the response for direct files, explicit download links, and licenses attached to individual media. Playback access alone does not authorize a download. See the [compatibility matrix](COMPATIBILITY.md) for live results and provider limits.
+Images and animations include JPEG, PNG, APNG, GIF, WebP, AVIF, BMP and TIFF. The bundled media tools inspect compatible MP4, MOV, MKV, WebM, AVI, MPEG, MP3, WAV, AAC, FLAC, Ogg and related containers. HEIC depends on the bundled decoder and the file layout. Dropcord preserves original file bytes for direct transfers. It assembles supported finite clear HLS and static DASH with stream copy, and chooses one representation per intended item. The [source compatibility matrix](COMPATIBILITY.md) distinguishes tested results from unverified integrations.
 
-For split audio and video, set DROPCORD_FFMPEG in your shell to the full path of a trusted ffmpeg.exe. Dropcord feeds FFmpeg validated local media and asks it to stream-copy into MP4. The ordinary download and clipboard commands run standalone.
+Use a direct or signed URL only when you have permission to keep the file. Dropcord respects access denials, rate limits, protected streams, and creator download controls that the source reports. For a source that already supplies an authorized HTTPS bearer token, you can optionally create `%LOCALAPPDATA%\Dropcord\state\session.toml` with the following settings. The token is sent only to the configured origin on jobs starting there. Backend workers and the browser use anonymous requests.
 
-~~~powershell
-$env:DROPCORD_FFMPEG = 'C:\Tools\ffmpeg\bin\ffmpeg.exe'
-~~~
+```toml
+origin = "https://media.example.org"
+bearer_token = "YOUR_ALREADY_AUTHORIZED_TOKEN"
+```
 
-## Clipboard
+## Clipboard and cache
 
-File Explorer and other file-aware targets can receive the original file through CF_HDROP. When Windows Imaging Component can decode a single still image within the clipboard size limit, Dropcord also supplies CF_DIBV5 with alpha. Video, audio, animation, or multiple files use file clipboard delivery.
+Use Ctrl+V in a compatible receiving app after the command exits. File-aware apps can receive the actual files through `CF_HDROP`. A compatible single still image also provides `CF_DIBV5` with alpha. Animation, permitted audio, and supported collections use the original files. Paste support varies by app.
 
-Clipboard-only files live under %LOCALAPPDATA%\Dropcord\Clipboard. Dropcord retains their backing files after it exits so you can paste them later. Unreferenced batches expire after seven days. Current clipboard references and in-progress batches are retained during cleanup. Dropcord marks its clipboard transfers for exclusion from Windows Clipboard History and cloud synchronization. Clipboard-only delivery uses temporary disk space.
+The cache lives under `%LOCALAPPDATA%\Dropcord`. Backing files stay available while referenced by the current clipboard. Once a later maintenance run first confirms that a file has been released, retention lasts at least 24 hours. Cleanup also checks old abandoned staging jobs and defers uncertain or locked files. The 2 GiB cache target is soft. Permanent outputs and legacy clipboard backing files are outside the Python registry's cleanup scope. An existing prototype registry stays in place, with new state in `state\registry-python.sqlite`. Clipboard history and delayed consumers can refer to files beyond the retention period.
 
-A failed retrieval leaves the clipboard unchanged. If the clipboard is busy when it is time to copy, free it and run the command again. Each receiving application chooses which clipboard formats it supports.
+Failed retrieval and failed preparation leave the previous clipboard intact. If Windows fails after the clipboard has been cleared for publication, Dropcord reports that specific failure. A partially successful file save reports its completed files and failed items. Clipboard collections require every item to finish before publication.
 
 ## Build and test
 
-Install the Visual Studio 2022 C++ build tools, a Windows SDK, Git, and CMake 3.28 or newer. This release was built with CMake 4.1.2 and MSVC 19.44. The dependency configuration pins source archives by SHA-256. Build in a Windows terminal using the x64 preset.
+From Windows x64 PowerShell 7, run:
 
-~~~powershell
-cmake --preset windows-x64
-cmake --build --preset release
-ctest --preset release
-.\scripts\package.ps1
-~~~
+```powershell
+.\scripts\build.ps1
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m ruff check src tests scripts
+.\.venv\Scripts\python.exe -m mypy src/dropcord
+```
 
-The test target uses C++ and CTest. Install PowerShell 7 and Node.js 22.2 or newer for the reproducible HTTP fixture suite. PowerShell and Node.js are development tools. To include the optional stream fixture suite, configure the preset with -DDROPCORD_TEST_FFMPEG pointing to a trusted ffmpeg.exe and rerun the build and CTest.
-
-See [Dependencies](DEPENDENCIES.md), [Windows acceptance results](ACCEPTANCE.md), [Performance](PERFORMANCE.md), and [Release notes](RELEASE_NOTES.md).
+The build fetches SHA-256-pinned CPython 3.13.17, FFmpeg, Chromium and hash-locked wheels into project-local directories. `-Offline` rebuilds from cached inputs. It creates a ZIP and companion SHA-256 file in `dist` and tests the extracted launcher from a moved path with a system-only PATH and a competing command in the working directory. The ZIP also includes a file-level `SHA256SUMS` manifest. Component sources and notices are recorded in [Dependencies](DEPENDENCIES.md).
 
 ## Troubleshooting
 
 | Result | What to check |
 | --- | --- |
-| No supported media | Try --info. Check that the page offers an authorized file or supply its legitimate download URL. |
-| Access denied or expired | Obtain a current download link from the source. |
-| Rate limited | Wait for the interval reported by the server before trying again. |
-| Timeout | Check the network connection. DROPCORD_CONNECT_TIMEOUT_MS, DROPCORD_METADATA_TIMEOUT_MS, and DROPCORD_IDLE_TIMEOUT_SECONDS can adjust per-process limits. The defaults are 8 s, 15 s, and 15 s. |
-| Invalid media | The server may have returned an error document, an unsupported format, or a truncated file. |
-| Clipboard busy | Close or release the application holding the clipboard, then retry. |
+| No supported downloadable media | Use `--info` or obtain the source's offered direct download. Site playback may be available separately. |
+| Access denied or expired | Use a current link supplied through a download you are authorized to make. |
+| Rate limited | Wait for any interval the source reports. |
+| Network timeout | `DROPCORD_HTTP_TIMEOUT` and `DROPCORD_JOB_TIMEOUT` set per-operation and overall limits in seconds. Defaults are 15 and 1800. |
+| Missing component | Re-extract the complete ZIP and keep the runtime folders together. |
+| Clipboard busy | Allow the receiving app to release the clipboard before retrying. |
 
-Temporary parts are eligible for cleanup after one day. Dropcord checks the default media destinations on normal save runs and checks a custom directory when it is reused. A server with a stable strong ETag and range support can resume an interrupted transfer within the current invocation.
+Set `DROPCORD_CACHE_TARGET_MIB` to adjust the soft cache target. Set `DROPCORD_DIAGNOSTICS=1` to show redacted stage outcomes on stderr. Diagnostic output omits URLs and credentials.
 
-Exit codes are 0 for success, 2 for command or URL errors, 3 for unavailable or unsupported resources, 4 for authorization, 5 for rate limits, 6 for network failures, 7 for storage, 8 for media validation, 9 for destination errors, 10 for clipboard errors, 11 for processing, 12 for internal errors, and 130 for cancellation.
+Exit codes are `0` for complete success, `2` for usage, `3` for unavailable or unsupported media, `4` for access restrictions, `5` for rate limits, `6` for network failures, `7` for storage, `8` for invalid media, `9` for destination errors, `10` for clipboard errors, `11` for processing, `12` for internal failures, `13` for partial delivery, `14` for missing components, `15` for expired resources, and `130` for cancellation.
+
+See the [Windows acceptance record](ACCEPTANCE.md), [performance measurements](PERFORMANCE.md), and [release notes](RELEASE_NOTES.md).
