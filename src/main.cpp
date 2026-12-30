@@ -1,4 +1,4 @@
-#include "cli.hpp"
+#include "app.hpp"
 #include "common.hpp"
 
 #include <windows.h>
@@ -24,13 +24,13 @@ int wmain(int argc, wchar_t* argv[]) {
         for (int index = 1; index < argc; ++index) {
             arguments.emplace_back(argv[index]);
         }
-        const auto options = drop::parse_cli(arguments);
+        auto options = drop::parse_cli(arguments);
         if (options.mode == drop::Mode::help) {
             drop::print(drop::help());
         } else if (options.mode == drop::Mode::version) {
             drop::print("Dropcord " DROPCORD_VERSION "\n");
         } else {
-            throw drop::Error(drop::Exit::unsupported, "No retrieval engine is built yet.");
+            return drop::run(std::move(options));
         }
         return 0;
     } catch (const drop::Error& error) {
