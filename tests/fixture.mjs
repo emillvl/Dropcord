@@ -207,6 +207,27 @@ const fixture = http.createServer(async (req, res) => {
             return file(req, res, 'application/vnd.apple.mpegurl', Buffer.from('#EXTM3U\n' +
                 '#EXT-X-KEY:METHOD=AES-128,URI="/key"\n#EXTINF:1,\n/blocked.ts\n#EXT-X-ENDLIST\n'));
         }
+        if (path === '/protected.mpd') {
+            return file(req, res, 'application/dash+xml', Buffer.from(
+                '<MPD type="static"><Period><AdaptationSet><ContentProtection schemeIdUri="urn:opaque"/>' +
+                '<Representation><BaseURL>/blocked.ts</BaseURL></Representation></AdaptationSet></Period></MPD>'));
+        }
+        if (path === '/api/v1/videos/123456789abcdefghijklm' ||
+            path === '/api/v1/videos/babbccdd-1460-4e40-97ef-5052328f4aa4') {
+            const enabled = path.endsWith('123456789abcdefghijklm');
+            const record = {
+                uuid: enabled ? 'aabbccdd-1460-4e40-97ef-5052328f4aa4' : 'babbccdd-1460-4e40-97ef-5052328f4aa4',
+                shortUUID: enabled ? '123456789abcdefghijklm' : 'z23456789abcdefghijklm',
+                downloadEnabled: enabled,
+                name: 'Synthetic silent patterns',
+                duration: 3,
+                privacy: { id: 1 },
+                licence: { label: 'Public domain fixture' },
+                files: [{ fileDownloadUrl: enabled ? '/stream/silent.mp4' : '/blocked.ts',
+                    width: 160, height: 90, fps: 24 }],
+            };
+            return response(req, res, 200, 'application/json', JSON.stringify(record));
+        }
         if (path === '/key' || path === '/blocked.ts') {
             ++stats.deniedKey;
             return response(req, res, 403, 'text/plain', 'not available');
@@ -217,6 +238,7 @@ const fixture = http.createServer(async (req, res) => {
                 const bytes = await readFile(process.env.DROPCORD_FIXTURE_MEDIA + '/' + leaf);
                 const type = leaf.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl'
                     : leaf.endsWith('.mpd') ? 'application/dash+xml'
+                    : leaf.endsWith('.wav') ? 'audio/wav'
                     : leaf.endsWith('.ts') ? 'video/mp2t' : 'video/mp4';
                 return file(req, res, type, bytes);
             }

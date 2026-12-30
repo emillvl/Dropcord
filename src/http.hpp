@@ -45,6 +45,7 @@ struct ByteRange {
     std::uint64_t first;
     std::uint64_t last;
     std::optional<std::uint64_t> total;
+    bool operator==(const ByteRange&) const = default;
 };
 
 struct Headers {

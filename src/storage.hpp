@@ -47,6 +47,7 @@ public:
     std::string read(std::uint64_t offset, std::size_t length) const;
     fs::path finish(const fs::path& directory, std::wstring_view stem, std::string_view extension);
     const fs::path& directory() const { return directory_; }
+    const fs::path& path() const { return path_; }
     std::uint64_t size() const { return size_; }
 
 private:

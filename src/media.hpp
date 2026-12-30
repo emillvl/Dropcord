@@ -39,5 +39,6 @@ bool is_dash(std::string_view bytes);
 
 using ReadAt = std::function<std::string(std::uint64_t offset, std::size_t length)>;
 Media validate_media(const ReadAt& read, std::uint64_t size, std::string_view mime = {});
+void validate_fragment(const ReadAt& read, std::uint64_t size, bool initialization);
 
 }  // namespace drop

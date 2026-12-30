@@ -164,6 +164,7 @@ bool iso_container(std::string_view type) {
 struct IsoBoxes {
     bool movie = false;
     bool data = false;
+    bool fragment = false;
     bool picture = false;
     bool video_track = false;
     bool audio_track = false;
@@ -201,6 +202,7 @@ void validate_iso(const ReadAt& read, std::uint64_t first, std::uint64_t end, Is
         }
         if (depth == 0) {
             boxes.movie = boxes.movie || type == "moov";
+            boxes.fragment = boxes.fragment || type == "moof";
             boxes.data = boxes.data || (type == "mdat" && extent > header_size);
             boxes.picture = boxes.picture || type == "meta";
         }
@@ -237,6 +239,26 @@ bool valid_ogg_end(std::string_view tail) {
         }
     }
     return false;
+}
+
+void validate_transport(const ReadAt& read, std::uint64_t size) {
+    constexpr std::size_t packet = 188;
+    if (size % packet != 0) {
+        throw Error(Exit::media, "The transport stream ends in an incomplete packet.");
+    }
+    for (std::uint64_t offset = 0; offset < size;) {
+        check_cancelled();
+        const auto bytes = read(offset, static_cast<std::size_t>(std::min<std::uint64_t>(size - offset, packet * 512)));
+        for (std::size_t start = 0; start < bytes.size(); start += packet) {
+            if (octet(bytes, start) != 0x47) {
+                throw Error(Exit::media, "The transport stream contains a damaged packet.");
+            }
+            if ((octet(bytes, start + 3) & 0xc0) != 0) {
+                throw Error(Exit::authorization, "The transport stream contains scrambled packets.");
+            }
+        }
+        offset += bytes.size();
+    }
 }
 
 }  // namespace
@@ -354,8 +376,11 @@ Media sniff(std::string_view bytes, std::string_view mime) {
             return {Format::mkv};
         }
     }
-    if (bytes.size() >= 12 && (bytes.starts_with("\0\0\x01\xba"sv) || bytes.starts_with("\0\0\x01\xb3"sv))) {
-        return {Format::mpeg};
+    if (bytes.size() >= 12) {
+        const auto start_code = be(bytes, 0, 4);
+        if (start_code == 0x000001ba || start_code == 0x000001b3) {
+            return {Format::mpeg};
+        }
     }
     if (bytes.size() >= 377 && octet(bytes, 0) == 0x47 && octet(bytes, 188) == 0x47 &&
         octet(bytes, 376) == 0x47) {
@@ -511,14 +536,21 @@ Media validate_media(const ReadAt& read, std::uint64_t size, std::string_view mi
         break;
     }
     case Format::ts:
-        if (size % 188 != 0 || read(size - 188, 1) != "G") {
-            invalid();
-        }
+        validate_transport(read, size);
         break;
     default:
         break;
     }
     return media;
+}
+
+void validate_fragment(const ReadAt& read, std::uint64_t size, bool initialization) {
+    IsoBoxes boxes;
+    validate_iso(read, 0, size, boxes, 0);
+    if (initialization ? !(boxes.movie && (boxes.video_track || boxes.audio_track))
+                       : !(boxes.fragment && boxes.data)) {
+        throw Error(Exit::media, "The stream did not contain a complete fragmented MP4 segment.");
+    }
 }
 
 }  // namespace drop

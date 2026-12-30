@@ -38,6 +38,7 @@ struct Candidate {
     std::optional<std::uint64_t> bitrate;
     int relevance = 0;
     std::vector<Segment> segments;
+    std::vector<Segment> audio_segments;
 };
 
 struct Resolution {

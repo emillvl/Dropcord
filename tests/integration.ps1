@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$Drop,
     [switch]$Resolvers,
-    [switch]$Streams
+    [switch]$Streams,
+    [string]$FFprobe
 )
 
 $ErrorActionPreference = 'Stop'
@@ -122,11 +123,33 @@ try {
     if ($Streams) {
         $stream = Join-Path $work 'stream'
         $null = Invoke-Drop @("$base/stream/index.m3u8", '--out', $stream)
+        $null = Invoke-Drop @("$base/stream/fmp4.m3u8", '--out', $stream)
         $null = Invoke-Drop @("$base/stream/static.mpd", '--out', $stream)
+        $null = Invoke-Drop @("$base/stream/dual.mpd", '--out', $stream)
+        $peer = Invoke-Drop @("$base/w/123456789abcdefghijklm", '--info')
+        Assert-That ($peer -match 'PeerTube' -and $peer -match '160x90') 'PeerTube metadata was not resolved.'
+        $null = Invoke-Drop @("$base/w/123456789abcdefghijklm", '--out', $stream)
+        $null = Invoke-Drop @("$base/videos/watch/babbccdd-1460-4e40-97ef-5052328f4aa4", '--info') 4
         $null = Invoke-Drop @("$base/protected.m3u8", '--out', $failed) 4
+        $null = Invoke-Drop @("$base/protected.mpd", '--out', $failed) 4
         $stats = Invoke-RestMethod -Uri "$base/stats"
         Assert-That ($stats.deniedKey -eq 0) 'A protected playlist triggered a key or segment request.'
-        Assert-That ((Get-ChildItem -LiteralPath $stream -File).Count -eq 2) 'Stream deliveries are missing.'
+        $streamFiles = @(Get-ChildItem -LiteralPath $stream -File)
+        Assert-That ($streamFiles.Count -eq 5) 'Stream deliveries are missing.'
+        if ($FFprobe) {
+            foreach ($file in $streamFiles) {
+                $details = (& $FFprobe -v error -show_entries 'stream=codec_name,codec_type,width,height' -of json $file.FullName) | ConvertFrom-Json
+                $video = @($details.streams | Where-Object codec_type -eq 'video')
+                $audio = @($details.streams | Where-Object codec_type -eq 'audio')
+                Assert-That ($video.Count -eq 1 -and $video[0].codec_name -eq 'h264' -and
+                    $video[0].width -eq 160 -and $video[0].height -eq 90) "Video format changed for $($file.Name)."
+                if ($file.BaseName -eq 'dual') {
+                    Assert-That ($audio.Count -eq 1 -and $audio[0].codec_name -eq 'aac') 'DASH remux lost the AAC track.'
+                } else {
+                    Assert-That ($audio.Count -eq 0) "An unexpected audio track appeared in $($file.Name)."
+                }
+            }
+        }
     }
     'Dropcord HTTP integration tests passed.'
 } finally {

@@ -1,5 +1,7 @@
 #include "download.hpp"
 
+#include "mux.hpp"
+
 #include <algorithm>
 #include <format>
 
@@ -151,27 +153,82 @@ std::string filename(const Candidate& candidate, const Response& response) {
     return name.empty() ? candidate.title : percent_decode(name);
 }
 
+Media inspect_file(const StageFile& file, std::string_view mime) {
+    return validate_media([&](std::uint64_t offset, std::size_t length) {
+        return file.read(offset, length);
+    }, file.size(), mime);
+}
+
+Media fetch_track(Http& http, const Scope& scope, const std::vector<Segment>& segments,
+                  StageFile& file, std::string_view mime, const Progress& progress) {
+    if (segments.empty()) {
+        throw Error(Exit::unsupported, "The streaming representation did not provide any media segments.");
+    }
+    const auto fragmented = segments.front().initialization;
+    Format type = Format::unknown;
+    for (const auto& segment : segments) {
+        const auto first = file.size();
+        transfer(http, scope, segment.url, file, {segment.range, false, !fragmented},
+                 [&](std::uint64_t received, std::optional<std::uint64_t>) {
+                     if (progress) progress(first + received, {});
+                 });
+        const auto length = file.size() - first;
+        const ReadAt read = [&](std::uint64_t offset, std::size_t count) {
+            return file.read(first + offset, count);
+        };
+        if (fragmented) {
+            validate_fragment(read, length, segment.initialization);
+        } else {
+            const auto media = validate_media(read, length, mime);
+            if (type != Format::unknown && media.format != type) {
+                throw Error(Exit::processing, "The streaming container changes between segments.");
+            }
+            type = media.format;
+            if (segments.size() > 1 && type != Format::ts && type != Format::aac && type != Format::mp3) {
+                throw Error(Exit::unsupported, "The stream requires remuxing between independent media files.");
+            }
+        }
+    }
+    return inspect_file(file, mime);
+}
+
 }  // namespace
 
 Delivered download(Http& http, const Scope& scope, const Candidate& candidate,
                    const std::optional<fs::path>& destination, const Progress& progress) {
-    if (candidate.protocol != Protocol::file) {
-        throw Error(Exit::unsupported, "The source is a streaming manifest without a supported file representation.");
-    }
+    const auto remux = !candidate.audio_segments.empty();
+    const auto ffmpeg = remux ? ffmpeg_path() : fs::path{};
     const auto directory = prepare_output(destination ? *destination : output_folder(candidate.kind));
     if (candidate.size) {
         check_space(directory, *candidate.size);
     }
     StageFile file(directory);
-    const auto response = transfer(http, scope, candidate.url, file,
-                                   {{}, candidate.authority == Authority::attachment, true}, progress);
-    const auto media = validate_media(
-        [&](std::uint64_t offset, std::size_t length) { return file.read(offset, length); },
-        file.size(), response.headers.type);
+    StageFile* completed = &file;
+    std::optional<StageFile> muxed;
+    auto response = Response{candidate.url, {}, false};
+    Media media;
+    if (candidate.protocol == Protocol::file) {
+        response = transfer(http, scope, candidate.url, file,
+                            {{}, candidate.authority == Authority::attachment, true}, progress);
+        media = inspect_file(file, response.headers.type);
+    } else {
+        print(candidate.protocol == Protocol::hls ? "Assembling HLS media.\n" : "Assembling DASH media.\n");
+        media = fetch_track(http, scope, candidate.segments, file, candidate.mime, progress);
+        if (remux) {
+            StageFile audio(directory);
+            fetch_track(http, scope, candidate.audio_segments, audio, "audio/mp4", progress);
+            check_space(directory, file.size() + audio.size());
+            print("Combining the original media tracks without re-encoding.\n");
+            muxed.emplace(directory);
+            mux_tracks(ffmpeg, file, audio, *muxed);
+            completed = &*muxed;
+            media = inspect_file(*completed, "video/mp4");
+        }
+    }
     const auto& info = format_info(media.format);
     const auto final_directory = destination || info.kind == candidate.kind
         ? directory : prepare_output(output_folder(info.kind));
-    auto path = file.finish(final_directory, safe_stem(filename(candidate, response)), info.extension);
+    auto path = completed->finish(final_directory, safe_stem(filename(candidate, response)), info.extension);
     return {std::move(path), media};
 }
 

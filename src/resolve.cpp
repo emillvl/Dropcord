@@ -2,6 +2,7 @@
 
 #include "discovery.hpp"
 #include "platforms.hpp"
+#include "streams.hpp"
 
 #include <algorithm>
 #include <format>
@@ -151,7 +152,9 @@ Candidate make_candidate(Url url, std::string mime) {
     return result;
 }
 
-Resolution resolve(Http& http, const Scope& scope, const Url& url, bool info) {
+namespace {
+
+Resolution resolve_source(Http& http, const Scope& scope, const Url& url, bool info) {
     scope.allow(url);
     if (platform_page_host(url.host)) {
         throw Error(Exit::unsupported, "This platform page has no supported authorized download interface.");
@@ -195,6 +198,14 @@ Resolution resolve(Http& http, const Scope& scope, const Url& url, bool info) {
         return generic(http, scope, url, response, prefix);
     }
     throw Error(Exit::unsupported, "No supported downloadable media was found.");
+}
+
+}  // namespace
+
+Resolution resolve(Http& http, const Scope& scope, const Url& url, bool info) {
+    auto result = resolve_source(http, scope, url, info);
+    expand_streams(http, scope, result);
+    return result;
 }
 
 void rank_candidates(std::vector<Candidate>& candidates) {
