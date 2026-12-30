@@ -15,6 +15,28 @@ Check the ZIP against its companion SHA-256 file with Get-FileHash -Algorithm SH
 
 To use drop from any terminal, check for an existing command with Get-Command drop, drop.exe -All. If the name is free, add the extracted directory to your user Path and reopen the terminal.
 
+## Run from this repo
+
+### PowerShell
+
+~~~powershell
+.\drop.ps1 --help
+.\drop.ps1 'https://openverse.org/image/9dd20162-ac3e-4442-ac1d-87014d785329'
+.\drop.ps1 --copy
+~~~
+
+Use PowerShell 7 for these commands. If Windows PowerShell blocks scripts, use the batch launcher from Command Prompt.
+
+### Command Prompt
+
+~~~bat
+drop.cmd --help
+drop.cmd "https://openverse.org/image/9dd20162-ac3e-4442-ac1d-87014d785329"
+drop.cmd --copy
+~~~
+
+Both launchers accept the same options and use the clipboard as input when you omit the URL. They look for drop.exe next to the launcher, in the repo's Release output, then in the per-user Dropcord 0.1.0 installation.
+
 ## Commands
 
 | Command | Result |
