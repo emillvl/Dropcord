@@ -24,13 +24,13 @@ int wmain(int argc, wchar_t* argv[]) {
         for (int index = 1; index < argc; ++index) {
             arguments.emplace_back(argv[index]);
         }
-        auto options = drop::parse_cli(arguments);
+        const auto options = drop::parse_cli(arguments);
         if (options.mode == drop::Mode::help) {
             drop::print(drop::help());
         } else if (options.mode == drop::Mode::version) {
             drop::print("Dropcord " DROPCORD_VERSION "\n");
         } else {
-            return drop::run(std::move(options));
+            return drop::run(options);
         }
         return 0;
     } catch (const drop::Error& error) {

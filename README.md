@@ -2,6 +2,18 @@
 
 Dropcord is a Windows command-line utility for saving media you have permission to download. It accepts direct HTTP and HTTPS URLs, discovers downloads on ordinary webpages, and uses dedicated resolvers for selected public media APIs. It saves original files and can place them on the Windows clipboard for Ctrl+V.
 
+## Run Dropcord
+
+Open a new Command Prompt or PowerShell window and type drop. The installed command works from any directory once its folder is on your user Path. If you have the Dropcord Terminal shortcut, open it from the Start menu to get a command prompt with the same help.
+
+~~~console
+drop
+drop --version
+drop "https://pbs.twimg.com/media/FLe9Yu1XsAMMw96?format=jpg&name=900x900"
+~~~
+
+Supply the source URL as a command argument. Use --copy after a URL to put the resulting file on the clipboard.
+
 ## Install
 
 Extract the Windows x64 release ZIP to a directory you control. Run drop.exe from the extracted directory in PowerShell.
@@ -22,7 +34,7 @@ To use drop from any terminal, check for an existing command with Get-Command dr
 ~~~powershell
 .\drop.ps1 --help
 .\drop.ps1 'https://openverse.org/image/9dd20162-ac3e-4442-ac1d-87014d785329'
-.\drop.ps1 --copy
+.\drop.ps1 'https://openverse.org/image/9dd20162-ac3e-4442-ac1d-87014d785329' --copy
 ~~~
 
 Use PowerShell 7 for these commands. If Windows PowerShell blocks scripts, use the batch launcher from Command Prompt.
@@ -32,19 +44,18 @@ Use PowerShell 7 for these commands. If Windows PowerShell blocks scripts, use t
 ~~~bat
 drop.cmd --help
 drop.cmd "https://openverse.org/image/9dd20162-ac3e-4442-ac1d-87014d785329"
-drop.cmd --copy
+drop.cmd "https://openverse.org/image/9dd20162-ac3e-4442-ac1d-87014d785329" --copy
 ~~~
 
-Both launchers accept the same options and use the clipboard as input when you omit the URL. They look for drop.exe next to the launcher, in the repo's Release output, then in the per-user Dropcord 0.1.0 installation.
+Both launchers accept the same options as drop.exe. They look for the executable next to the launcher, in the repo's Release output, then in the per-user Dropcord bin directory.
 
 ## Commands
 
 | Command | Result |
 | --- | --- |
 | drop &lt;url&gt; | Save to Dropcord inside the Windows Pictures, Videos, or Music Known Folder. |
-| drop | Read an HTTP or HTTPS URL from the clipboard and save its media. |
+| drop | Print usage. |
 | drop &lt;url&gt; --copy | Put the downloaded file on the Windows clipboard. |
-| drop --copy | Read a URL from the clipboard and replace it with media after successful retrieval. |
 | drop &lt;url&gt; --out &lt;directory&gt; | Save to a custom directory, creating it if needed. |
 | drop &lt;url&gt; --info | List available representations and the metadata the source supplies. |
 | drop &lt;url&gt; --all | Get one representation of each relevant item in a supported collection. |
@@ -71,6 +82,8 @@ The [compatibility matrix](COMPATIBILITY.md) includes actual results, authorized
 - **Streams** include finite, clear HLS playlists and single-period static DASH. Dropcord supports compatible MPEG-TS and fragmented MP4 segment layouts. It can combine separate compatible audio and video tracks with FFmpeg stream copying. DASH coverage includes SegmentList and finite SegmentTemplate timelines. Live, encrypted, and unsupported segmented layouts return an error.
 
 Use a direct or signed URL only when you have permission to retain the file. Dropcord honors server access denials and recognized download-disabled declarations. It leaves site scripts unexecuted. Direct URL resolution follows HTTP and HTTPS redirects with TLS verification and network-address checks. Explicit loopback URLs are supported within the origin supplied to the command. Public URLs cannot redirect into loopback or private networks.
+
+For an X link, use a direct media URL or a link that X actually offers for download. X post pages can show playable media without offering a downloadable file. For video, availability is controlled by X and the uploader. [X video downloads](https://help.x.com/en/using-x/x-videos)
 
 For split audio and video, set DROPCORD_FFMPEG in your shell to the full path of a trusted ffmpeg.exe. Dropcord feeds FFmpeg validated local media and asks it to stream-copy into MP4. The ordinary download and clipboard commands run standalone.
 

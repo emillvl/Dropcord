@@ -6,6 +6,10 @@ namespace drop {
 
 Options parse_cli(std::span<const std::wstring_view> arguments) {
     Options options;
+    if (arguments.empty()) {
+        options.mode = Mode::help;
+        return options;
+    }
     bool has_mode = false;
     const auto set_mode = [&](Mode mode) {
         if (has_mode) {
@@ -43,9 +47,13 @@ Options parse_cli(std::span<const std::wstring_view> arguments) {
     if (options.output && options.mode != Mode::save) {
         throw Error(Exit::usage, "--out can only be used when saving files.");
     }
-    if ((options.mode == Mode::help || options.mode == Mode::version || options.mode == Mode::clean) &&
-        (options.all || !options.urls.empty())) {
+    const auto standalone = options.mode == Mode::help || options.mode == Mode::version ||
+        options.mode == Mode::clean;
+    if (standalone && (options.all || !options.urls.empty())) {
         throw Error(Exit::usage, "--help, --version, and --clean are standalone commands.");
+    }
+    if (!standalone && options.urls.empty()) {
+        throw Error(Exit::usage, "Supply a URL. Run drop --help for examples and options.");
     }
     if (options.urls.size() > 64) {
         throw Error(Exit::usage, "Supply at most 64 URLs per invocation.");
@@ -57,11 +65,11 @@ std::string_view help() {
     return
         "Dropcord retrieves authorized media from HTTP and HTTPS URLs.\n\n"
         "Usage\n"
-        "  drop [<url> ...] [--out <directory>] [--all]\n"
-        "  drop [<url> ...] --copy [--all]\n"
-        "  drop [<url> ...] --info\n"
+        "  drop <url> [<url> ...] [--out <directory>] [--all]\n"
+        "  drop <url> [<url> ...] --copy [--all]\n"
+        "  drop <url> [<url> ...] --info\n"
         "  drop --clean | --version | --help\n\n"
-        "Omit the URL to read a link from the Windows clipboard.\n"
+        "Run drop by itself to see this help. Quote URLs that contain an ampersand.\n\n"
         "  --out    Save to a custom directory.\n"
         "  --copy   Put the downloaded files on the Windows clipboard.\n"
         "  --info   List authorized media and available metadata.\n"

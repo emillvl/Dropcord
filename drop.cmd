@@ -8,7 +8,7 @@ set "DROP_EXE=%~dp0out\windows-x64\Release\drop.exe"
 if exist "%DROP_EXE%" goto run
 
 if not defined LOCALAPPDATA goto missing
-set "DROP_EXE=%LOCALAPPDATA%\Programs\Dropcord\0.1.0\drop.exe"
+set "DROP_EXE=%LOCALAPPDATA%\Programs\Dropcord\bin\drop.exe"
 if exist "%DROP_EXE%" goto run
 
 :missing

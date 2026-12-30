@@ -4,6 +4,6 @@
 
 namespace drop {
 
-int run(Options options);
+int run(const Options& options);
 
 }  // namespace drop

@@ -64,6 +64,72 @@ Resolution direct(const Url& original, const Response& response, Media media = {
     return {"Direct HTTP", original, response.url, {}, {}, {std::move(candidate)}};
 }
 
+bool x_post(const Url& url) {
+    return x_page_host(url.host) &&
+        (url.path.contains("/status/") || url.path.contains("/statuses/"));
+}
+
+[[noreturn]] void unavailable_x_download() {
+    throw Error(Exit::authorization, "X did not offer a downloadable file at this link. "
+                "Use X's Download video option when available, or pass an authorized direct file URL.");
+}
+
+Resolution resolve_x(Http& http, const Scope& scope, const Url& original, const Response& initial) {
+    if (initial.headers.attachment() && !declared_html(initial.headers)) {
+        auto result = direct(original, initial);
+        result.candidates.front().authority = Authority::attachment;
+        return result;
+    }
+    if (declared_file(initial.headers) && !declared_html(initial.headers) &&
+        !x_post(original) && !x_post(initial.url)) {
+        return direct(original, initial);
+    }
+    if (!x_page_host(initial.url.host) || !declared_html(initial.headers)) {
+        unavailable_x_download();
+    }
+
+    return retry_transient([&] {
+        std::string html;
+        Request request;
+        request.accept = "text/html, application/xhtml+xml";
+        request.on_headers = [](const Headers& headers, const Url& page) {
+            if (!x_page_host(page.host) || !declared_html(headers) ||
+                (!headers.encoding.empty() && headers.encoding != "identity")) {
+                return false;
+            }
+            if (headers.length && *headers.length > page_limit) {
+                throw Error(Exit::unsupported, "The X webpage exceeded the metadata size limit.");
+            }
+            return true;
+        };
+        request.on_data = [&](std::string_view bytes) {
+            if (bytes.size() > page_limit - html.size()) {
+                throw Error(Exit::unsupported, "The X webpage exceeded the metadata size limit.");
+            }
+            html.append(bytes);
+            return true;
+        };
+        const auto page = http.request(scope, initial.url, request);
+        require_success(page.headers);
+        if (page.headers.attachment() && !declared_html(page.headers)) {
+            auto result = direct(original, page);
+            result.candidates.front().authority = Authority::attachment;
+            return result;
+        }
+        if (html.empty()) {
+            unavailable_x_download();
+        }
+        auto found = discover_html(page.url, scope, html);
+        std::erase_if(found.candidates, [](const auto& candidate) {
+            return candidate.authority != Authority::download_link;
+        });
+        if (found.candidates.empty()) {
+            unavailable_x_download();
+        }
+        return Resolution{"X", original, page.url, std::move(found.title), {}, std::move(found.candidates)};
+    });
+}
+
 std::pair<Response, std::string> probe(Http& http, const Scope& scope, const Response& initial) {
     return retry_transient([&] {
         std::string prefix;
@@ -156,13 +222,16 @@ namespace {
 
 Resolution resolve_source(Http& http, const Scope& scope, const Url& url, bool info) {
     scope.allow(url);
-    if (platform_page_host(url.host)) {
+    if (platform_page_host(url.host) && !x_page_host(url.host)) {
         throw Error(Exit::unsupported, "This platform page has no supported authorized download interface.");
     }
     if (auto platform = resolve_platform(http, scope, url)) {
         return std::move(*platform);
     }
     const auto initial = head(http, scope, url);
+    if (x_page_host(url.host) || x_page_host(initial.url.host)) {
+        return resolve_x(http, scope, url, initial);
+    }
     if (platform_page_host(initial.url.host)) {
         throw Error(Exit::unsupported, "The link points to an unsupported platform page.");
     }
@@ -179,6 +248,9 @@ Resolution resolve_source(Http& http, const Scope& scope, const Url& url, bool i
         throw Error(Exit::unsupported, "No supported downloadable media was found.");
     }
     const auto [response, prefix] = probe(http, scope, initial);
+    if (x_page_host(response.url.host)) {
+        return resolve_x(http, scope, url, response);
+    }
     if (platform_page_host(response.url.host)) {
         throw Error(Exit::unsupported, "The link points to an unsupported platform page.");
     }

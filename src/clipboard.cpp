@@ -226,25 +226,6 @@ std::vector<fs::path> active_paths() {
 
 }  // namespace
 
-std::string clipboard_url() {
-    const ClipboardLock clipboard;
-    const auto handle = GetClipboardData(CF_UNICODETEXT);
-    if (!handle) {
-        throw Error(Exit::usage, "Supply a URL or copy an HTTP or HTTPS URL to the clipboard.");
-    }
-    const auto count = GlobalSize(handle) / sizeof(wchar_t);
-    if (count == 0 || count > 65536) {
-        throw Error(Exit::usage, "The clipboard does not contain a single HTTP or HTTPS URL.");
-    }
-    const LockedMemory memory(handle);
-    const auto* text = static_cast<const wchar_t*>(memory.data());
-    const auto* end = std::find(text, text + count, L'\0');
-    if (end == text + count) {
-        throw Error(Exit::usage, "The clipboard text is incomplete.");
-    }
-    return std::string(trim(utf8(std::wstring_view(text, end))));
-}
-
 std::size_t clean_clipboard_cache() {
     const ClipboardLock clipboard;
     const auto active = active_paths();

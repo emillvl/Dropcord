@@ -344,13 +344,18 @@ bool playback_host(std::string_view host) {
            host_is(host, "v.redd.it") || host_is(host, "youtube-nocookie.com");
 }
 
+bool x_page_host(std::string_view host) {
+    return host_is(host, "x.com") || host_is(host, "twitter.com");
+}
+
 bool platform_page_host(std::string_view host) {
     constexpr std::string_view pages[]{
         "youtube.com", "youtu.be", "instagram.com", "facebook.com", "fb.watch",
-        "tiktok.com", "twitter.com", "x.com", "pinterest.com", "pin.it", "reddit.com",
+        "tiktok.com", "pinterest.com", "pin.it", "reddit.com",
         "redd.it", "vimeo.com", "twitch.tv", "dailymotion.com", "dai.ly", "flickr.com"
     };
-    return std::ranges::any_of(pages, [&](auto page) { return host_is(host, page); });
+    return x_page_host(host) ||
+        std::ranges::any_of(pages, [&](auto page) { return host_is(host, page); });
 }
 
 Scope::Scope(const Url& user_url) : local_origin(user_url.local() ? user_url.origin() : "") {}

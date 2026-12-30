@@ -188,6 +188,13 @@ std::size_t clean_outputs(const std::optional<fs::path>& custom = {}) {
 }
 
 void auto_clean(const Options& options) {
+    if (options.mode == Mode::save) {
+        clean_outputs(options.output);
+        return;
+    }
+    if (options.mode != Mode::copy) {
+        return;
+    }
     try {
         clean_clipboard_cache();
     } catch (const Error& error) {
@@ -195,26 +202,18 @@ void auto_clean(const Options& options) {
             throw;
         }
     }
-    if (options.mode == Mode::save) {
-        clean_outputs(options.output);
-    }
 }
 
 }  // namespace
 
-int run(Options options) {
+int run(const Options& options) {
     if (options.mode == Mode::clean) {
         const auto partials = clean_outputs();
         const auto cache = clean_clipboard_cache();
         print(std::format("Removed {} expired temporary files.\n", partials + cache));
         return 0;
     }
-    if (options.urls.empty()) {
-        options.urls.push_back(clipboard_url());
-    }
-    if (options.mode != Mode::info) {
-        auto_clean(options);
-    }
+    auto_clean(options);
     const Curl curl;
     const auto count = options.urls.size();
     const auto interactive = is_console();

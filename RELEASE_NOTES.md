@@ -1,4 +1,11 @@
-# Dropcord 0.1.0
+# Dropcord release notes
+
+## 0.2.0
+
+- Run drop with no arguments for help. All retrieval commands take the source URL on the command line. The explicit --copy option continues to copy the retrieved file.
+- Check X links for offered downloads and give a source-specific error when an X post supplies no file. Direct X media URLs use ordinary HTTP retrieval.
+
+## 0.1.0
 
 - Windows x64 CLI with direct retrieval, download-aware webpage discovery, and public API resolvers for Wikimedia Commons, Openverse, Internet Archive, and qualifying PeerTube watch links.
 - Known Folder and custom-folder delivery with Windows-safe filenames, collision handling, streamed writes, and media validation.

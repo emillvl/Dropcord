@@ -2,7 +2,7 @@ $executables = @(
     (Join-Path $PSScriptRoot 'drop.exe')
     (Join-Path $PSScriptRoot 'out\windows-x64\Release\drop.exe')
     if ($env:LOCALAPPDATA) {
-        Join-Path $env:LOCALAPPDATA 'Programs\Dropcord\0.1.0\drop.exe'
+        Join-Path $env:LOCALAPPDATA 'Programs\Dropcord\bin\drop.exe'
     }
 )
 

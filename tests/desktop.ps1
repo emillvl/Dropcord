@@ -139,8 +139,12 @@ try {
     $before = @(Get-ChildItem -LiteralPath $pictures -File).Count
     $defaultHash = (Get-FileHash -LiteralPath $verifiedFile).Hash
 
-    [System.Windows.Forms.Clipboard]::SetText("$Base/direct.png")
-    $copied = Invoke-Acceptance @('--copy')
+    $clipboardBefore = [DropcordClipboardCheck]::GetClipboardSequenceNumber()
+    $usage = Invoke-Acceptance @()
+    Require ($usage.Body -match 'drop <url>') 'Running without arguments did not print usage.'
+    $null = Invoke-Acceptance @('--copy') 2
+    Require ([DropcordClipboardCheck]::GetClipboardSequenceNumber() -eq $clipboardBefore) 'A command without a URL changed the clipboard.'
+    $copied = Invoke-Acceptance @("$Base/direct.png", '--copy')
     $imagePaths = @([System.Windows.Forms.Clipboard]::GetFileDropList())
     Require ($imagePaths.Count -eq 1 -and (Test-Path -LiteralPath $imagePaths[0])) 'CF_HDROP did not survive exit.'
     Require ((Get-FileHash -LiteralPath $imagePaths[0]).Hash -eq $defaultHash) 'Clipboard file contents differ.'

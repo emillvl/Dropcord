@@ -61,6 +61,10 @@ try {
     $save = Join-Path $work 'saved files'
     $env:DROPCORD_METADATA_TIMEOUT_MS = '2500'
 
+    $usage = Invoke-Drop @()
+    Assert-That ($usage -match 'drop <url>') 'Running without arguments did not print usage.'
+    $null = Invoke-Drop @('--copy') 2
+
     $info = Invoke-Drop @("$base/direct.png", '--info')
     Assert-That ($info -match 'image png') 'Direct metadata omitted the image type.'
     $stats = Invoke-RestMethod -Uri "$base/stats"

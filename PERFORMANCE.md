@@ -1,6 +1,6 @@
 # Performance measurements
 
-**2026-12-30**, Windows 11 26H2 build 26300, Intel Core i7-14650HX with 16 cores and 24 logical processors, and 15.6 GiB RAM. Dropcord was an x64 MSVC Release build. The Node.js fixture served generated media over loopback and Dropcord saved to the local workspace. Measurements include Windows process launch and observed file delivery. The rates describe this PC’s loopback and local storage.
+**2026-12-30**, Windows 11 26H2 build 26300, Intel Core i7-14650HX with 16 cores and 24 logical processors, and 15.6 GiB RAM. Dropcord 0.1.0 was an x64 MSVC Release build. The Node.js fixture served generated media over loopback and Dropcord saved to the local workspace. Measurements include Windows process launch and observed file delivery. The rates describe this PC’s loopback and local storage.
 
 | Operation | Wall time | CPU time | Peak working set | Delivered bytes | Effective rate |
 | --- | ---: | ---: | ---: | ---: | ---: |

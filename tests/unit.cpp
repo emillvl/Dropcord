@@ -36,7 +36,11 @@ void cli() {
     const auto options = parse_cli(positional);
     require(options.urls.size() == 2 && options.output == fs::path(L"C:\\media space") && options.all,
             "CLI lost a positional URL, output path, or switch.");
-    require(parse_cli({}).urls.empty(), "Empty arguments did not select clipboard input.");
+    require(parse_cli({}).mode == Mode::help, "An invocation without arguments did not select help.");
+    for (const auto flag : {L"--copy"sv, L"--info"sv, L"--all"sv}) {
+        const std::array no_url{flag};
+        rejects([&] { parse_cli(no_url); }, Exit::usage, "A media command succeeded without a URL.");
+    }
     const std::array mixed{L"--copy"sv, L"--out"sv, L"folder"sv};
     rejects([&] { parse_cli(mixed); }, Exit::usage, "CLI accepted --out with --copy.");
     const std::array clean{L"--clean"sv, L"https://example.com"sv};
@@ -63,6 +67,9 @@ void urls() {
             "External URL was permitted to reach loopback.");
     require(host_is("player.youtube.com", "youtube.com") && !host_is("youtube.com.evil.test", "youtube.com"),
             "Domain matching did not respect label boundaries.");
+    require(x_page_host("mobile.twitter.com") && x_page_host("x.com") &&
+            !x_page_host("x.com.example.com") && !x_page_host("pbs.twimg.com"),
+            "X webpages and direct media hosts were not distinguished.");
 }
 
 void metadata() {
