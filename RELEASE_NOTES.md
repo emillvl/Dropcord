@@ -1,5 +1,10 @@
 # Dropcord release notes
 
+## 0.2.1
+
+- Pass a hyphen in place of a URL to read a pasted line or standard input. Ampersands in a pasted URL reach Dropcord as part of the link.
+- Check recognized platform pages for explicitly offered files or media-specific licenses. Direct Reddit and Pinterest image URLs were verified alongside X media URLs.
+
 ## 0.2.0
 
 - Run drop with no arguments for help. All retrieval commands take the source URL on the command line. The explicit --copy option continues to copy the retrieved file.

@@ -67,8 +67,8 @@ void urls() {
             "External URL was permitted to reach loopback.");
     require(host_is("player.youtube.com", "youtube.com") && !host_is("youtube.com.evil.test", "youtube.com"),
             "Domain matching did not respect label boundaries.");
-    require(x_page_host("mobile.twitter.com") && x_page_host("x.com") &&
-            !x_page_host("x.com.example.com") && !x_page_host("pbs.twimg.com"),
+    require(platform_name("mobile.twitter.com") == "X" && platform_name("x.com") == "X" &&
+            platform_name("x.com.example.com").empty() && platform_name("pbs.twimg.com").empty(),
             "X webpages and direct media hosts were not distinguished.");
 }
 
@@ -134,6 +134,17 @@ void discovery() {
             result.candidates.front().item == result.candidates.back().item &&
             result.candidates.front().url.path == "/articles/photo-large.jpg",
             "Responsive resource ranking or collection grouping failed.");
+
+    const auto post = Url::parse("https://www.instagram.com/reel/sample/");
+    const auto platform = discover_html(post, Scope(post), html, false);
+    require(platform.candidates.size() == 2 &&
+            platform.candidates.front().authority == Authority::none &&
+            platform.candidates.back().authority == Authority::none,
+            "A platform's page-wide license was treated as permission for its media.");
+    const auto offered = discover_html(post, Scope(post),
+        "<main><a download href='/creator-offered.png'>Download original image</a></main>", false);
+    require(offered.candidates.size() == 1 && offered.candidates.front().authority == Authority::download_link,
+            "An explicit download link on a platform page was lost.");
 }
 
 double time_first_byte(std::wstring_view input) {

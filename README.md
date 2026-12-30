@@ -14,6 +14,14 @@ drop "https://pbs.twimg.com/media/FLe9Yu1XsAMMw96?format=jpg&name=900x900"
 
 Supply the source URL as a command argument. Use --copy after a URL to put the resulting file on the clipboard.
 
+To paste an entire URL at the prompt, run drop with a hyphen in place of the URL. This works with links containing an ampersand in Command Prompt, since Dropcord reads the pasted line directly.
+
+~~~console
+drop - --copy
+~~~
+
+Paste the URL when Dropcord prints Paste URL and press Enter. Use drop - for a regular save or drop - --info to see the media the source supplies.
+
 ## Install
 
 Extract the Windows x64 release ZIP to a directory you control. Run drop.exe from the extracted directory in PowerShell.
@@ -55,6 +63,7 @@ Both launchers accept the same options as drop.exe. They look for the executable
 | --- | --- |
 | drop &lt;url&gt; | Save to Dropcord inside the Windows Pictures, Videos, or Music Known Folder. |
 | drop | Print usage. |
+| drop - | Read one URL from the terminal or standard input and save its media. |
 | drop &lt;url&gt; --copy | Put the downloaded file on the Windows clipboard. |
 | drop &lt;url&gt; --out &lt;directory&gt; | Save to a custom directory, creating it if needed. |
 | drop &lt;url&gt; --info | List available representations and the metadata the source supplies. |
@@ -83,7 +92,7 @@ The [compatibility matrix](COMPATIBILITY.md) includes actual results, authorized
 
 Use a direct or signed URL only when you have permission to retain the file. Dropcord honors server access denials and recognized download-disabled declarations. It leaves site scripts unexecuted. Direct URL resolution follows HTTP and HTTPS redirects with TLS verification and network-address checks. Explicit loopback URLs are supported within the origin supplied to the command. Public URLs cannot redirect into loopback or private networks.
 
-For an X link, use a direct media URL or a link that X actually offers for download. X post pages can show playable media without offering a downloadable file. For video, availability is controlled by X and the uploader. [X video downloads](https://help.x.com/en/using-x/x-videos)
+For X, Instagram, and other recognized platforms, Dropcord checks the response for direct files, explicit download links, and licenses attached to individual media. Playback access alone does not authorize a download. See the [compatibility matrix](COMPATIBILITY.md) for live results and provider limits.
 
 For split audio and video, set DROPCORD_FFMPEG in your shell to the full path of a trusted ffmpeg.exe. Dropcord feeds FFmpeg validated local media and asks it to stream-copy into MP4. The ordinary download and clipboard commands run standalone.
 

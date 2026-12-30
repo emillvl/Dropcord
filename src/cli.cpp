@@ -38,7 +38,7 @@ Options parse_cli(std::span<const std::wstring_view> arguments) {
                 throw Error(Exit::usage, "--out requires one directory.");
             }
             options.output.emplace(arguments[index]);
-        } else if (argument.empty() || argument.starts_with(L"-")) {
+        } else if (argument.empty() || (argument.starts_with(L"-") && argument != L"-")) {
             throw Error(Exit::usage, "Unrecognized argument. Run drop --help.");
         } else {
             options.urls.push_back(utf8(argument));
@@ -69,7 +69,8 @@ std::string_view help() {
         "  drop <url> [<url> ...] --copy [--all]\n"
         "  drop <url> [<url> ...] --info\n"
         "  drop --clean | --version | --help\n\n"
-        "Run drop by itself to see this help. Quote URLs that contain an ampersand.\n\n"
+        "Run drop by itself to see this help. Quote URLs in the command line.\n"
+        "Use - in place of a URL to paste it at the prompt or read it from stdin.\n\n"
         "  --out    Save to a custom directory.\n"
         "  --copy   Put the downloaded files on the Windows clipboard.\n"
         "  --info   List authorized media and available metadata.\n"

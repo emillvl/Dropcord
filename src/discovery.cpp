@@ -173,7 +173,8 @@ struct Attributes {
 
 class Discovery {
 public:
-    Discovery(Url page, const Scope& scope) : base_(std::move(page)), scope_(scope) {}
+    Discovery(Url page, const Scope& scope, bool use_page_license)
+        : base_(std::move(page)), scope_(scope), use_page_license_(use_page_license) {}
 
     Discovered run(const std::vector<Node*>& nodes);
 
@@ -206,6 +207,7 @@ private:
 
     Url base_;
     const Scope& scope_;
+    bool use_page_license_;
     Discovered result_;
     std::string license_;
     std::string author_;
@@ -413,7 +415,9 @@ void Discovery::graph(const Json& value) {
                 variant.mime = lower(json_text(member(encoding, "encodingFormat")));
                 variant.width = dimension(member(encoding, "width"));
                 variant.height = dimension(member(encoding, "height"));
-                add(json_text(member(encoding, "contentUrl")), id, variant, blocked);
+                add(json_text(member(encoding, "contentUrl")), id, variant,
+                    blocked || member(encoding, "isAccessibleForFree") == false ||
+                    member(encoding, "isDownloadable") == false);
             }
         }
     }
@@ -499,7 +503,7 @@ Discovered Discovery::run(const std::vector<Node*>& nodes) {
             }
         } else if (tag == LXB_TAG_TITLE && result_.title.empty()) {
             result_.title = display_text(text(node));
-        } else if (tag == LXB_TAG_LINK && token(lower(attr(node, "rel")), "license")) {
+        } else if (tag == LXB_TAG_LINK && use_page_license_ && token(lower(attr(node, "rel")), "license")) {
             const auto href = url(attr(node, "href"));
             const auto allowed = href ? open_license(href->text) : std::string{};
             if (!allowed.empty()) license_ = allowed;
@@ -542,9 +546,10 @@ Discovered Discovery::run(const std::vector<Node*>& nodes) {
 
 }  // namespace
 
-Discovered discover_html(const Url& page, const Scope& scope, std::string_view html) {
+Discovered discover_html(const Url& page, const Scope& scope, std::string_view html,
+                         bool use_page_license) {
     const auto document = parse_html(html);
-    return Discovery(page, scope).run(elements(document.get()));
+    return Discovery(page, scope, use_page_license).run(elements(document.get()));
 }
 
 std::string html_text(std::string_view html) {

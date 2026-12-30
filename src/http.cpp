@@ -344,18 +344,27 @@ bool playback_host(std::string_view host) {
            host_is(host, "v.redd.it") || host_is(host, "youtube-nocookie.com");
 }
 
-bool x_page_host(std::string_view host) {
-    return host_is(host, "x.com") || host_is(host, "twitter.com");
+std::string_view platform_name(std::string_view host) {
+    constexpr std::pair<std::string_view, std::string_view> platforms[]{
+        {"youtube.com", "YouTube"}, {"youtu.be", "YouTube"},
+        {"x.com", "X"}, {"twitter.com", "X"},
+        {"instagram.com", "Instagram"},
+        {"facebook.com", "Facebook"}, {"fb.watch", "Facebook"},
+        {"tiktok.com", "TikTok"},
+        {"pinterest.com", "Pinterest"}, {"pin.it", "Pinterest"},
+        {"reddit.com", "Reddit"}, {"redd.it", "Reddit"},
+        {"vimeo.com", "Vimeo"}, {"twitch.tv", "Twitch"},
+        {"dailymotion.com", "Dailymotion"}, {"dai.ly", "Dailymotion"},
+        {"flickr.com", "Flickr"}
+    };
+    const auto platform = std::ranges::find_if(platforms, [&](const auto& entry) {
+        return host_is(host, entry.first);
+    });
+    return platform == std::end(platforms) ? std::string_view{} : platform->second;
 }
 
 bool platform_page_host(std::string_view host) {
-    constexpr std::string_view pages[]{
-        "youtube.com", "youtu.be", "instagram.com", "facebook.com", "fb.watch",
-        "tiktok.com", "pinterest.com", "pin.it", "reddit.com",
-        "redd.it", "vimeo.com", "twitch.tv", "dailymotion.com", "dai.ly", "flickr.com"
-    };
-    return x_page_host(host) ||
-        std::ranges::any_of(pages, [&](auto page) { return host_is(host, page); });
+    return !platform_name(host).empty();
 }
 
 Scope::Scope(const Url& user_url) : local_origin(user_url.local() ? user_url.origin() : "") {}

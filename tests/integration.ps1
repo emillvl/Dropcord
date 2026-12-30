@@ -25,7 +25,7 @@ function Assert-That($Condition, [string]$Message) {
     if (-not $Condition) { throw $Message }
 }
 
-function Invoke-Drop([string[]]$Command, [int]$Expected = 0) {
+function Invoke-Drop([string[]]$Command, [int]$Expected = 0, [string]$InputUrl) {
     $start = [System.Diagnostics.ProcessStartInfo]::new()
     $start.FileName = $Drop
     $start.UseShellExecute = $false
@@ -33,9 +33,17 @@ function Invoke-Drop([string[]]$Command, [int]$Expected = 0) {
     $start.RedirectStandardError = $true
     $start.StandardOutputEncoding = [System.Text.Encoding]::UTF8
     $start.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+    $start.RedirectStandardInput = $PSBoundParameters.ContainsKey('InputUrl')
+    if ($start.RedirectStandardInput) {
+        $start.StandardInputEncoding = [System.Text.UTF8Encoding]::new($false)
+    }
     foreach ($argument in $Command) { $start.ArgumentList.Add($argument) }
     $process = [System.Diagnostics.Process]::Start($start)
     try {
+        if ($start.RedirectStandardInput) {
+            $process.StandardInput.WriteLine($InputUrl)
+            $process.StandardInput.Close()
+        }
         $result = $process.StandardOutput.ReadToEndAsync()
         $errors = $process.StandardError.ReadToEndAsync()
         if (-not $process.WaitForExit(25000)) {
@@ -64,6 +72,9 @@ try {
     $usage = Invoke-Drop @()
     Assert-That ($usage -match 'drop <url>') 'Running without arguments did not print usage.'
     $null = Invoke-Drop @('--copy') 2
+    $inputInfo = Invoke-Drop @('-', '--info') -InputUrl "$base/signed?media=a%2Fb%2Bc&v=1"
+    Assert-That ($inputInfo -match 'Direct HTTP') 'Reading a URL from stdin changed its query string.'
+    $null = Invoke-Drop @('-', '--info') 2 -InputUrl ''
 
     $info = Invoke-Drop @("$base/direct.png", '--info')
     Assert-That ($info -match 'image png') 'Direct metadata omitted the image type.'

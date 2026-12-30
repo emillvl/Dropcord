@@ -33,7 +33,7 @@ struct Url {
 
 bool host_is(std::string_view host, std::string_view domain);
 bool playback_host(std::string_view host);
-bool x_page_host(std::string_view host);
+std::string_view platform_name(std::string_view host);
 bool platform_page_host(std::string_view host);
 
 struct Scope {

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.28)
 
-project(Dropcord VERSION 0.2.0 LANGUAGES C CXX)
+project(Dropcord VERSION 0.2.1 LANGUAGES C CXX)
 
 if(NOT WIN32 OR NOT MSVC)
     message(FATAL_ERROR "Dropcord requires Windows with MSVC-compatible build tools.")

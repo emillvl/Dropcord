@@ -1,5 +1,9 @@
 # Windows acceptance
 
+## 0.2.1
+
+All four Windows CTest entries passed. The native console accepted a pasted URL with an ampersand and the redirected-input test preserved a signed query string. Direct X, Reddit, and Pinterest image URLs saved successfully. The reported X post and Instagram Reel returned HTML responses with no authorized download found by the resolver.
+
 ## 0.2.0
 
 The Windows suite passed all four CTest entries. The CLI tests checked help with no arguments and an explicit URL requirement for --copy. The reported X post produced the X authorization error. A direct X CDN URL delivered the 106,969-byte public-domain NASA JPEG.
