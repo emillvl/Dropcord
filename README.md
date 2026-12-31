@@ -58,4 +58,4 @@ Run these commands in Windows x64 PowerShell 7 from the repository root.
 
 The build uses the checksummed inputs and dependency locks in `packaging`. Use `-Offline` when the inputs and wheels are already cached. The build writes the ZIP and its SHA-256 checksum to `dist`. The ZIP contains its own `SHA256SUMS` file for checking the extracted contents.
 
-See the [release notes](docs/RELEASE_NOTES.md) and the [dependency and license records](docs/DEPENDENCIES.md). The package includes third-party notices. The repository owner still needs to record Dropcord's first-party licensing terms and confirm the redistribution materials before publication.
+Dropcord's source uses the [Apache License 2.0](LICENSE). The Windows ZIP includes third-party notices. Review the bundled dependencies' redistribution terms before publishing the ZIP. See the [release notes](docs/RELEASE_NOTES.md) and [dependency and license records](docs/DEPENDENCIES.md).
