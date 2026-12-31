@@ -131,6 +131,43 @@ def smoke(folder: Path, work: Path) -> None:
         )
         if result.returncode or f"{tool} version".encode("ascii") not in result.stdout:
             raise RuntimeError(f"The packaged {tool} couldn't start (exit {result.returncode}).")
+    internal = drop.parent / "_internal"
+    driver = internal / "playwright" / "driver"
+    check_browser = """
+const { chromium } = require(process.argv[1]);
+(async () => {
+    const browser = await chromium.launch({
+        executablePath: process.argv[2], chromiumSandbox: true,
+        args: ["--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND"]
+    });
+    try {
+        const page = await browser.newPage({offline: true, serviceWorkers: "block"});
+        await page.setContent('<script>document.title = "Dropcord package check"</script>');
+        if ((await page.title()) !== "Dropcord package check") process.exitCode = 1;
+    } finally {
+        await browser.close();
+    }
+})().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+});
+"""
+    result = subprocess.run(
+        [
+            driver / "node.exe",
+            "-e",
+            check_browser,
+            driver / "package",
+            internal / "chromium" / "chrome-headless-shell.exe",
+        ],
+        cwd=work,
+        env=env,
+        capture_output=True,
+        timeout=30,
+    )
+    if result.returncode:
+        detail = result.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"The packaged browser couldn't render a test page. {detail}")
     for args, code in ((["--help"], 0), ([], 2), (["--copy"], 2), (["--version"], 2)):
         result = subprocess.run(
             [drop, *args],

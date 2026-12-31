@@ -26,6 +26,21 @@ analysis = Analysis(
     excludes=["tkinter"],
 )
 
+# Strip developer assets after the Playwright hook collects the driver.
+playwright_developer_files = (
+    "playwright/driver/package/**/*.d.ts",
+    "playwright/driver/package/bin/reinstall_*",
+    "playwright/driver/package/bin/install_webkit_wsl.ps1",
+    "playwright/driver/package/lib/vite/dashboard/**",
+    "playwright/driver/package/lib/vite/htmlReport/**",
+    "playwright/driver/package/lib/vite/recorder/**",
+    "playwright/driver/package/lib/vite/traceViewer/**",
+)
+analysis.datas = [
+    entry for entry in analysis.datas
+    if not any(Path(entry[0]).full_match(pattern) for pattern in playwright_developer_files)
+]
+
 # FFmpeg and ffprobe load these DLLs beside their own executables. PyInstaller
 # also adds the same inputs at the root during dependency discovery.
 ffmpeg_library_copies = {

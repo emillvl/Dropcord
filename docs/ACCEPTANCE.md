@@ -15,7 +15,7 @@ The Windows x64 release was tested on 2026-12-31 under a standard Windows user a
 | Direct links and page discovery | Direct NASA and MDN files saved. Flickr's Project Apollo Archive page returned an original 1022 × 1024 JPEG through generic page discovery. Internet Archive delivered the CC0 map. |
 | Access errors | Reddit and Vimeo samples reported human verification. Wikimedia Commons returned HTTP 429 on the CC0 image and its retry. The fixture suite verified distinct sign-in, restriction, expiry, rate-limit, and network errors. |
 
-The package removes seven duplicate FFmpeg DLLs, saving about 164 MiB in the extracted runtime. Both packaged media tools started with their DLLs beside them, and the live merge tests used those tools. The release builder checks the ZIP inventory and CRC, extracts it to a new location, and runs the bundled executable and launcher with a system-only PATH.
+The package removes seven duplicate FFmpeg DLLs, saving about 164 MiB in the extracted runtime. Both packaged media tools started with their DLLs beside them, and the live merge tests used those tools. The release builder checks the ZIP inventory and CRC, extracts it to a new location, runs JavaScript in its bundled headless browser, and runs the bundled executable and launcher with a system-only PATH.
 
 ## Instagram posts and Pinterest share links
 
