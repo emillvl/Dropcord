@@ -189,6 +189,16 @@ def test_retry_after_first_extractor_empty(invoke, server, monkeypatch):
     assert next(out.iterdir()).read_bytes() == server.png
 
 
+def test_anonymous_download_ignores_legacy_bearer_file(invoke, server):
+    run, out, root, _ = invoke
+    config = root / "state" / "session.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text('bearer_token = "legacy-fixture"')
+    assert run("/img", "--out", str(out)) == 0
+    assert next(out.iterdir()).read_bytes() == server.png
+    assert config.read_text() == 'bearer_token = "legacy-fixture"'
+
+
 @pytest.fixture
 def movie(tmp_path, server):
     if sys.platform != "win32":
@@ -237,6 +247,30 @@ def test_video_and_peertube(invoke, server, movie):
     assert server.counts["GET", "/logo.png"] == 0
     assert server.counts["GET", "/other.mp4"] == 0
     assert server.counts["GET", "/api/v1/videos/" + PEERTUBE_ID] == 1
+
+
+def test_page_without_a_download_link_still_runs_dedicated_video_extraction(
+    invoke, server, movie, monkeypatch
+):
+    from dropcord.model import Candidate, Item
+
+    run, out, _, _ = invoke
+    calls = []
+
+    async def extract(engine, url, page, _http):
+        calls.append(engine)
+        assert not page.permitted
+        return Resolution(
+            engine,
+            url,
+            url,
+            [Item("clip", [Candidate(server.base + "/clip.mp4", kind=Kind.VIDEO)], Kind.VIDEO)],
+        )
+
+    monkeypatch.setattr(router, "extract", extract)
+    assert run("/play-only", "--out", str(out)) == 0
+    assert calls == ["yt-dlp"]
+    assert next(out.iterdir()).read_bytes() == server.video
 
 
 def test_mixed_collection_requires_save(invoke, server, movie):
@@ -323,6 +357,58 @@ def test_stream_remux(invoke, server, movie, extension):
     observed = asyncio.run(validate(clip, Kind.VIDEO))
     assert observed.video_codec == "h264" and observed.audio_codec == "aac"
     assert observed.height == 96 and 1.4 <= observed.duration <= 1.7
+
+
+def test_hls_video_with_separate_progressive_audio(invoke, server, movie, monkeypatch):
+    from dropcord.media import validate
+    from dropcord.model import Candidate, Item, Protocol
+
+    async def make_tracks():
+        await tool(
+            "ffmpeg",
+            "-v",
+            "error",
+            "-i",
+            str(movie),
+            "-map",
+            "0:v:0",
+            "-c",
+            "copy",
+            "-f",
+            "hls",
+            "video.m3u8",
+            cwd=movie.parent,
+        )
+        await tool(
+            "ffmpeg",
+            "-v",
+            "error",
+            "-i",
+            str(movie),
+            "-map",
+            "0:a:0",
+            "-c",
+            "copy",
+            "audio.m4a",
+            cwd=movie.parent,
+        )
+
+    asyncio.run(make_tracks())
+
+    async def extract(engine, url, _page, _http):
+        option = Candidate(
+            server.base + "/stream/video.m3u8",
+            Kind.VIDEO,
+            Protocol.HLS,
+            audio_url=server.base + "/stream/audio.m4a",
+        )
+        return Resolution(engine, url, url, [Item("clip", [option], Kind.VIDEO)])
+
+    monkeypatch.setattr(router, "extract", extract)
+    run, out, _, _ = invoke
+    assert run("/play-only", "--out", str(out)) == 0
+    observed = asyncio.run(validate(next(out.iterdir()), Kind.VIDEO))
+    assert observed.video_codec == "h264" and observed.audio_codec == "aac"
 
 
 def test_name_and_policy(tmp_path):

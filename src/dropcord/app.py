@@ -3,7 +3,6 @@ import os
 import sqlite3
 import sys
 import time
-import tomllib
 from contextlib import aclosing, suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,12 +16,11 @@ from .clipboard import Clipboard, dibv5
 from .errors import DropError, Exit
 from .media import Media, validate
 from .model import Candidate, Item, Kind, Protocol, Resolution, text
-from .network import Http, Session
+from .network import Http
 from .router import Discovery, Router, trace
 from .storage import os_error, output_directory, safe_name, save, supplied_name
-from .streams import assemble, mux
+from .streams import assemble, fetch_hls_audio, mux
 from .transfer import Seed, Transfer
-from .urls import origin, validate_url
 from .windows import known_folder, media_folder
 
 _VIDEO_COPY_ERROR = "Can't copy videos to the clipboard."
@@ -47,29 +45,6 @@ def _number_setting(name: str, default: float, minimum: float, maximum: float) -
     except ValueError:
         value = default
     return value if minimum <= value <= maximum else default
-
-
-def _session(root: Path, requested: str) -> Session | None:
-    path = root / "state" / "session.toml"
-    if not path.is_file():
-        return None
-    try:
-        with path.open("rb") as file:
-            config = tomllib.loads(file.read(8193).decode("utf-8"))
-        token = config["bearer_token"]
-        endpoint = origin(validate_url(config["origin"]))
-        if (
-            endpoint[0] != "https"
-            or not isinstance(token, str)
-            or not 0 < len(token) <= 4096
-            or not all(33 <= ord(c) <= 126 for c in token)
-        ):
-            raise ValueError
-    except (OSError, ValueError, KeyError, TypeError, DropError) as error:
-        raise DropError(
-            Exit.RESTRICTED, "The optional local session configuration is invalid."
-        ) from error
-    return Session(endpoint, f"Bearer {token}") if endpoint == origin(requested) else None
 
 
 def run(command: Command) -> int:
@@ -100,10 +75,9 @@ async def _run(command: Command, root: Path, *, fixture=None) -> int:
     trace("accepted one explicit URL argument")
     timeout = _number_setting("DROPCORD_HTTP_TIMEOUT", 15, 1, 120)
     job_timeout = _number_setting("DROPCORD_JOB_TIMEOUT", 1800, 5, 12 * 3600)
-    session = _session(root, command.url)
     async with (
         asyncio.timeout(job_timeout),
-        Http(timeout=timeout, fixture=fixture, session=session) as http,
+        Http(timeout=timeout, fixture=fixture) as http,
     ):
         if command.mode is Mode.INFO:
             router = Router(http, True)
@@ -268,7 +242,11 @@ async def _prepare(http: Http, item: Item, job: Job, seed: Seed | None, progress
                 ).fetch(option.url, seed)
                 seed = None
                 if option.audio_url:
-                    audio = await Transfer(http, path.with_suffix(".audio")).fetch(option.audio_url)
+                    audio_path = path.with_suffix(".audio")
+                    if option.audio_protocol is Protocol.HLS:
+                        audio = await fetch_hls_audio(http, option.audio_url, audio_path)
+                    else:
+                        audio = await Transfer(http, audio_path).fetch(option.audio_url)
                     await validate(file, Kind.VIDEO)
                     await validate(audio, Kind.AUDIO)
                     print("Combining the original video and audio streams.")
@@ -292,7 +270,11 @@ async def _prepare(http: Http, item: Item, job: Job, seed: Seed | None, progress
             trace("transfer completed, validating the media")
             expected = item.kind if item.kind is not Kind.UNKNOWN else Kind.UNKNOWN
             media = await validate(file, expected)
-            if option.audio_codec and media.kind is Kind.VIDEO and not media.audio_codec:
+            if (
+                (option.audio_codec or option.audio_url)
+                and media.kind is Kind.VIDEO
+                and not media.audio_codec
+            ):
                 raise DropError(
                     Exit.INVALID_MEDIA, "The video is missing its advertised audio stream."
                 )

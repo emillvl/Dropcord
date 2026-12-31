@@ -8,15 +8,26 @@ import httpx
 
 from .browser import render
 from .discovery import Page, inspect_html
-from .errors import DropError, Exit
-from .extractors import extract
+from .errors import AuthenticationRequired, DropError, Exit
+from .extractors import extract, redacted_exception
 from .media import hint, signature
 from .model import Candidate, Item, Kind, Protocol, Resolution
-from .network import PROBE, Http, content_range, length, media_type, raw_stream, read_small
+from .network import (
+    METADATA,
+    PROBE,
+    Http,
+    check_verification_page,
+    content_range,
+    length,
+    media_type,
+    raw_stream,
+    read_small,
+)
 from .sources import NATIVE, extractable_post, form
 from .storage import supplied_name
 from .streams import manifest_options, manifest_type
 from .transfer import Seed
+from .urls import origin
 
 
 def trace(message: str) -> None:
@@ -39,10 +50,10 @@ class Router:
         self.failures: list[DropError] = []
 
     def reject(self, error: DropError) -> None:
+        trace(f"discovery result {error.code}: {redacted_exception(error)}")
         if error.stops_discovery:
             raise error
         self.failures.append(error)
-        trace(f"discovery miss, code {error.code}")
 
     def error(self) -> DropError:
         for code in (
@@ -99,10 +110,10 @@ class Router:
                 )
                 yield Discovery(replace(found, original=original))
 
-        if extractable_post(landed, page.permitted):
+        if extractable_post(landed):
             engines = (
                 ("yt-dlp", "gallery-dl")
-                if page.video or not page.collection and not page.items
+                if page.video or form(landed)[0]
                 else ("gallery-dl", "yt-dlp")
             )
             for engine in engines:
@@ -121,6 +132,10 @@ class Router:
                         f"{engine} returned {sum(len(item.candidates) for item in found.items)} candidates"
                     )
                     yield Discovery(replace(found, original=original))
+                elif found and found.linked_media:
+                    trace(f"{engine} returned the post's external media link")
+                    async for nested in self.resolve(original, found.linked_media, depth + 1):
+                        yield nested
                 else:
                     trace(f"{engine} returned no candidates")
 
@@ -243,7 +258,7 @@ class Router:
             if response.status_code == 206:
                 canonical, body = await self.http.metadata(canonical)
             else:
-                body = await read_small(response, 2 * 1024 * 1024, prefix=prefix, stream=stream)
+                body = await read_small(response, METADATA, prefix=prefix, stream=stream)
             option = Candidate(
                 canonical,
                 Kind.VIDEO,
@@ -299,14 +314,18 @@ class Router:
             if response.status_code == 206:
                 canonical, body = await self.http.metadata(canonical)
             else:
-                body = await read_small(response, 2 * 1024 * 1024, prefix=prefix, stream=stream)
-            if urlsplit(landed).path.rstrip("/") in {
+                body = await read_small(response, METADATA, prefix=prefix, stream=stream)
+            check_verification_page(landed, body)
+            if not _wire_equals(requested, landed) and urlsplit(landed).path.rstrip("/") in {
                 "/login",
                 "/accounts/login",
                 "/signin",
                 "/sign-in",
+                "/i/flow/login",
             }:
-                raise DropError(Exit.RESTRICTED, "The source redirected to a sign-in page.")
+                raise AuthenticationRequired(
+                    origin(landed), "The source redirected to a sign-in page."
+                )
             page = inspect_html(landed, body, video_only=form(original)[0] or form(landed)[0])
             yield None, page, landed
         else:

@@ -39,6 +39,7 @@ class Candidate:
     license: str = ""
     authorized_by: str = ""
     audio_url: str | None = field(default=None, repr=False)
+    audio_protocol: Protocol = Protocol.FILE
     expires: float | None = None
     stream_id: str = ""
 
@@ -77,6 +78,7 @@ class Resolution:
     canonical: str = field(repr=False)
     items: list[Item] = field(default_factory=list)
     collection: bool = False
+    linked_media: str | None = field(default=None, repr=False)
 
 
 def text(value: object, limit: int = 160) -> str:

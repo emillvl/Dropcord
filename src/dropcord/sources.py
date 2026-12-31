@@ -41,31 +41,11 @@ def form(url: str) -> tuple[bool, bool]:
     return single, collection
 
 
-def extractable_post(url: str, permitted: bool) -> bool:
-    host = host_of(url)
-    path = urlsplit(url).path.rstrip("/").casefold()
-    if not permitted:
-        return False
-    if under(host, "youtube.com") or under(host, "youtu.be"):
-        return False  # Playback extraction is not an authorized download interface.
-    patterns = {
-        "instagram.com": r"/(?:p|reel|reels|tv)/[^/]+",
-        "tiktok.com": r"/@[^/]+/(?:video|photo)/\d+",
-        "x.com": r"/[^/]+/status/\d+(?:/.*)?",
-        "twitter.com": r"/[^/]+/status/\d+(?:/.*)?",
-        "pinterest.com": r"/pin/[^/]+",
-        "reddit.com": r"/(?:r/[^/]+/comments|gallery)/[a-z0-9]+(?:/.*)?",
-        "facebook.com": r"/(?:reel/\d+|watch|[^/]+/videos/\d+)",
-        "vimeo.com": r"/(?:video/)?\d+",
-        "twitch.tv": r"/(?:videos/\d+|[^/]+/clip/[^/]+)",
-        "dailymotion.com": r"/video/[^/]+",
-        "tumblr.com": r"/(?:post/\d+|[^/]+/\d+)(?:/.*)?",
-        "flickr.com": r"/photos/[^/]+/\d+(?:/.*)?",
-    }
-    pattern = next((pattern for domain, pattern in patterns.items() if under(host, domain)), None)
-    if pattern:
-        return bool(re.fullmatch(pattern, path))
-    return form(url)[0] or bool(re.search(r"/(?:video|watch|embed|posts?)/[^/]+$", path))
+def extractable_post(url: str) -> bool:
+    # The backends own URL matching. A homepage with no item reference is not
+    # a request to enumerate a site.
+    parts = urlsplit(url)
+    return bool(parts.path.strip("/") or parts.query)
 
 
 async def _json(http: Http, endpoint: str) -> dict:

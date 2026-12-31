@@ -75,7 +75,7 @@ async def render(http: Http, url: str, previous: Page) -> Page:
                             return
                         count += 1
                         try:
-                            async with http.open(request.url, session=False, tries=1) as response:
+                            async with http.open(request.url, tries=1) as response:
                                 mime = media_type(response)
                                 if origin(
                                     str(response.url)

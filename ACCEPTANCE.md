@@ -1,5 +1,13 @@
 # Windows acceptance
 
+## Targeted retrieval test build
+
+On 2026-12-31, an offline freeze supplied a local Windows x64 test build. The Windows launcher ran from a relocated folder with spaces and Unicode characters using a system-only PATH. The YouTube sample was saved through standalone yt-dlp, Python Dropcord, the frozen executable and the launcher. `ffprobe` verified 1080p VP9 and AAC in each output. The portable build also validated a Reddit CDN image, the X photos and video, a Pinterest image, the Instagram Reel, the direct MDN MP4, and the Project Apollo Archive photo from generic page discovery. The Reddit post and Vimeo samples returned verification challenges in the executable and launcher. [Detailed source-by-source results](COMPATIBILITY.md)
+
+Default image delivery wrote a validated original to the Windows Pictures Known Folder. YouTube video `--copy` returned exit 10 with `Can't copy videos to the clipboard.` All 98 automated tests, Ruff, and mypy passed. The native post-exit image clipboard results below are from the 0.4.0 baseline.
+
+## Dropcord 0.4.0 baseline
+
 The Python migration was developed on Windows x64, NT build 26300. The baseline command `where.exe drop` resolved to the installed per-user `Programs\Dropcord\bin\drop.exe`, SHA-256 `eec976e4b528c2207e4ac21d01efb94e4720ffd52e621af5fa0a88ddeb847c6d`. That executable identified itself as Dropcord 0.2.1. The initial Git tip `186b53c` also declared 0.2.1. Its resolver mapped an empty set of permitted page candidates to an authorization error. The evaluator cannot establish that this code path caused the reported 0.3.0 result without that build or a permitted live reproduction.
 
 ## Reported Reel

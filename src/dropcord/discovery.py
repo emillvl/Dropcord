@@ -35,7 +35,6 @@ class Page:
     permitted: bool = False
     dynamic: bool = False
     ambiguous: bool = False
-    offers: set[str] = field(default_factory=set, repr=False)
 
 
 def open_license(value: object) -> str:
@@ -264,7 +263,6 @@ def inspect_html(url: str, html: str | bytes, *, video_only: bool = False) -> Pa
             )
             if option and not _INCIDENTAL.search(urlsplit(option.url).path):
                 page.permitted = True
-                page.offers.add(option.url)
                 # An opaque link remains eligible for byte validation. A known poster
                 # can never stand in for a Reel or other single video.
                 if page.video and not page.collection and option.kind is Kind.UNKNOWN:

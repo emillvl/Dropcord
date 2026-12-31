@@ -5,14 +5,14 @@ import socket
 import ssl
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 import certifi
 import httpcore
 import httpx
 
-from .errors import DropError, Exit
+from .errors import AuthenticationRequired, BotVerificationRequired, DropError, Exit
 from .urls import origin, resource_url, validate_url
 
 CHUNK = 128 * 1024
@@ -20,12 +20,37 @@ PROBE = 8192
 METADATA = 2 * 1024 * 1024
 _RANGE = re.compile(r"bytes (\d{1,18})-(\d{1,18})/(\d{1,18})\Z")
 _REDIRECTS = {301, 302, 303, 307, 308}
+_REDDIT_CHALLENGE = re.compile(rb"\bname\s*=\s*['\"]jsc_token['\"]")
 
 
-@dataclass(frozen=True, slots=True)
-class Session:
+@dataclass(slots=True)
+class GuestCookies:
+    """Keep server-issued guest cookies inside one extractor and exact HTTPS origin."""
+
     origin: tuple[str, str, int]
-    authorization: str
+    names: frozenset[str]
+    jar: httpx.Cookies = field(default_factory=httpx.Cookies, repr=False)
+
+    def apply(self, request: httpx.Request, current_origin: tuple[str, str, int]) -> None:
+        if (
+            current_origin == self.origin
+            and current_origin[0] == "https"
+            and not request.url.host.endswith(".")
+        ):
+            self.jar.set_cookie_header(request)
+
+    def remember(self, response: httpx.Response, current_origin: tuple[str, str, int]) -> None:
+        if (
+            current_origin != self.origin
+            or current_origin[0] != "https"
+            or response.url.host.endswith(".")
+            or response.status_code >= 400
+        ):
+            return
+        self.jar.extract_cookies(response)
+        for cookie in list(self.jar.jar):
+            if cookie.name not in self.names:
+                self.jar.jar.clear(cookie.domain, cookie.path, cookie.name)
 
 
 class AddressPolicy(httpcore.AsyncNetworkBackend):
@@ -98,11 +123,11 @@ class Http:
         *,
         fixture: tuple[str, str, int] | None = None,
         timeout: float = 15,
-        session: Session | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        guest: GuestCookies | None = None,
     ):
         self.fixture = fixture
-        self.session = session
+        self.guest = guest
         self.requests = 0
         self.client = httpx.AsyncClient(
             transport=transport or Transport(AddressPolicy(fixture)),
@@ -115,7 +140,12 @@ class Http:
         return self
 
     async def __aexit__(self, *args):
-        await self.client.aclose()
+        try:
+            await self.client.aclose()
+        finally:
+            self.client.cookies.clear()
+            if self.guest:
+                self.guest.jar.clear()
 
     @asynccontextmanager
     async def open(
@@ -126,15 +156,20 @@ class Http:
         headers: Mapping[str, str] | None = None,
         allow: frozenset[int] = frozenset(),
         tries: int = 2,
-        session: bool = True,
+        endpoint_headers: Mapping[str, str] | None = None,
+        content: bytes | None = None,
     ) -> AsyncIterator[httpx.Response]:
-        response = await self._request(url, method, headers, allow, tries, session)
+        response = await self._request(
+            url, method, headers, allow, tries, endpoint_headers, content
+        )
         try:
             yield response
         finally:
             await response.aclose()
 
-    async def _request(self, url, method, headers, allow, tries, session) -> httpx.Response:
+    async def _request(
+        self, url, method, headers, allow, tries, endpoint_headers, content
+    ) -> httpx.Response:
         seen: set[str] = set()
         base_headers = httpx.Headers(headers)
         for key in ("Cookie", "Authorization", "Proxy-Authorization", "Host"):
@@ -162,10 +197,14 @@ class Http:
                 if self.requests >= 8192:
                     raise DropError(Exit.NETWORK, "The request budget for this job was exhausted.")
                 self.requests += 1
-                request = self.client.build_request(method, wire, headers=base_headers)
+                request = self.client.build_request(
+                    method, wire, headers=base_headers, content=content
+                )
                 request.headers.pop("Cookie", None)
-                if session and self.session and self.session.origin == current_origin:
-                    request.headers["Authorization"] = self.session.authorization
+                if self.guest:
+                    self.guest.apply(request, current_origin)
+                if endpoint_headers:
+                    request.headers.update(endpoint_headers)
                 try:
                     response = await self.client.send(request, stream=True, follow_redirects=False)
                 except httpx.TransportError as error:
@@ -174,12 +213,23 @@ class Http:
                             Exit.NETWORK, "The server connection failed or timed out."
                         ) from error
                 else:
+                    response.next_request = None
+                    if response.headers.get("cf-mitigated", "").casefold() == "challenge":
+                        await response.aclose()
+                        raise BotVerificationRequired("The server returned a Cloudflare challenge.")
+                    if self.guest:
+                        self.guest.remember(response, current_origin)
                     if (
                         response.status_code not in {408, 500, 502, 503, 504}
                         or attempt + 1 == tries
                     ):
                         break
                     await response.aclose()
+                finally:
+                    request.headers.pop("Cookie", None)
+                    for name in endpoint_headers or ():
+                        request.headers.pop(name, None)
+                    self.client.cookies.clear()
                 await asyncio.sleep(0.25 * (attempt + 1))
             if response.status_code not in _REDIRECTS:
                 if response.status_code in allow or 200 <= response.status_code < 300:
@@ -188,6 +238,10 @@ class Http:
                 raise status_error(response)
             target = resource_url(str(wire), response.headers.get("location"))
             await response.aclose()
+            if endpoint_headers or method == "POST":
+                raise DropError(
+                    Exit.RESTRICTED, "The anonymous metadata endpoint redirected its request."
+                )
             if not target or (wire.scheme == "https" and origin(target)[0] != "https"):
                 raise DropError(Exit.RESTRICTED, "The server returned an unsafe redirect.")
             if origin(target) != current_origin:
@@ -202,6 +256,10 @@ class Http:
 
 def status_error(response: httpx.Response) -> DropError:
     status = response.status_code
+    if status == 401 and response.headers.get("www-authenticate"):
+        return AuthenticationRequired(
+            origin(str(response.url)), "The server requires authentication (HTTP 401)."
+        )
     if status in {401, 402, 403, 407, 423, 451}:
         return DropError(Exit.RESTRICTED, f"The server restricted access (HTTP {status}).")
     if status == 429:
@@ -219,6 +277,26 @@ def status_error(response: httpx.Response) -> DropError:
             Exit.NETWORK, f"The server could not complete the request (HTTP {status})."
         )
     return DropError(Exit.NO_MEDIA, f"The resource is unavailable (HTTP {status}).")
+
+
+def check_verification_page(url: str, html: bytes) -> None:
+    hostname = urlsplit(url).hostname or ""
+    body = html.lower()
+    if (
+        (hostname == "reddit.com" or hostname.endswith(".reddit.com"))
+        and b"js_challenge" in body
+        and _REDDIT_CHALLENGE.search(body)
+    ):
+        raise BotVerificationRequired("Reddit returned a verification form instead of the post.")
+    if all(
+        marker in body
+        for marker in (
+            b"challenges.cloudflare.com",
+            b"challenge-platform",
+            b"verify to continue",
+        )
+    ):
+        raise BotVerificationRequired("The server returned a Cloudflare verification page.")
 
 
 def length(response: httpx.Response) -> int | None:

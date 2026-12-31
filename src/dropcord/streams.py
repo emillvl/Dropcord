@@ -124,6 +124,7 @@ def hls(url: str, payload: bytes, candidate: Candidate) -> Stream:
                     video_codec=video,
                     audio_codec=audio_codec,
                     audio_url=audio_groups.get(attributes.get("AUDIO", "")),
+                    audio_protocol=Protocol.HLS,
                 )
             )
     if variants:
@@ -429,9 +430,9 @@ async def assemble(http: Http, option: Candidate, base: Path) -> Path:
     else:
         main, audio_url = await _hls_track(http, option, landed, payload)
         if audio_url:
-            audio_landed, audio_payload = await http.metadata(audio_url)
-            other, _ = await _hls_track(
-                http, replace(option, audio_url=None, kind=Kind.AUDIO), audio_landed, audio_payload
+            url, protocol = audio_url
+            other = (
+                await _hls_audio_segments(http, url) if protocol is Protocol.HLS else [Segment(url)]
             )
     async with asyncio.TaskGroup() as group:
         first = group.create_task(_segments(http, main, base.with_suffix(".track")))
@@ -441,11 +442,22 @@ async def assemble(http: Http, option: Candidate, base: Path) -> Path:
     return await mux(first.result(), second.result() if second else None, base.with_suffix(".mkv"))
 
 
+async def _hls_audio_segments(http: Http, url: str) -> list[Segment]:
+    landed, payload = await http.metadata(url)
+    option = Candidate(landed, Kind.AUDIO, Protocol.HLS)
+    segments, _ = await _hls_track(http, option, landed, payload)
+    return segments
+
+
+async def fetch_hls_audio(http: Http, url: str, path: Path) -> Path:
+    return await _segments(http, await _hls_audio_segments(http, url), path)
+
+
 async def _hls_track(
     http: Http, option: Candidate, url: str, payload: bytes
-) -> tuple[list[Segment], str | None]:
+) -> tuple[list[Segment], tuple[str, Protocol] | None]:
     seen = set()
-    audio = option.audio_url
+    audio = (option.audio_url, option.audio_protocol) if option.audio_url else None
     for _ in range(4):
         if url in seen:
             break
@@ -454,6 +466,7 @@ async def _hls_track(
         if plan.segments:
             return plan.segments, audio
         choice = max(plan.variants, key=Candidate.rank)
-        audio = choice.audio_url or audio
+        if choice.audio_url:
+            audio = (choice.audio_url, Protocol.HLS)
         url, payload = await http.metadata(choice.url)
     raise _unavailable("The HLS playlist nesting limit was reached.")

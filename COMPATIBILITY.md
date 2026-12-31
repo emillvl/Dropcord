@@ -1,6 +1,6 @@
 # Source compatibility
 
-Verification date **2026-12-30**. Controlled URLs are served by `tests/conftest.py` on an isolated loopback origin. These tests use generated images and video with silent AAC. The test harness explicitly permits its own origin. Production address policy blocks private and loopback resources.
+Verification through **2026-12-31**. Controlled URLs are served by `tests/conftest.py` on an isolated loopback origin. These tests use generated images and video with silent AAC. The test harness explicitly permits its own origin. Production address policy blocks private and loopback resources.
 
 | Source and URL category | Authorized material and expected result | Observed coverage |
 | --- | --- | --- |
@@ -9,22 +9,40 @@ Verification date **2026-12-30**. Controlled URLs are served by `tests/conftest.
 | Generic HTML without a dedicated provider | Generated original linked from an obscure publishing page, CC0 gallery and CC BY JSON-LD. Select primary media and preserve order. | Controlled tests cover explicit download signals, relative URLs, responsive image priority, malformed JSON, incidental assets, partial and mixed collections, ambiguity and disabled downloads. |
 | Dynamic page | Authorized fixture creates a download link in JavaScript. | Verified with the isolated Chromium context on Windows outside the host's process sandbox. |
 | PeerTube watch URL | Authorized public API fixture with an enabled progressive download. | Actual video saved with original bytes in the Windows suite. Live instance unverified. |
-| Wikimedia Commons `File:` pages | Evan-Amos's CC0 Honeycrisp Apple photo. | Implements Commons `imageinfo` originals and license metadata. See [Windows acceptance](ACCEPTANCE.md) for the live result. [Source record](https://commons.wikimedia.org/wiki/File:Honeycrisp-Apple.jpg) |
+| Wikimedia Commons `File:` pages | Evan-Amos's CC0 Honeycrisp Apple photo. | Commons returned the original image metadata. The CDN returned HTTP 429 during the file save. [Source record](https://commons.wikimedia.org/wiki/File:Honeycrisp-Apple.jpg) |
 | Openverse image record | Public image API with an explicit recognized license. | Live inspection got HTTP 403 for the previously tested CC0 record. File delivery was unverified. [Test record](https://openverse.org/image/9dd20162-ac3e-4442-ac1d-87014d785329) |
 | Internet Archive item | CC0 map of the dolmens and megalithic sites around Béja. | Frozen item delivery saved the 63,604-byte JPEG original and reported its CC0 license. [Test record](https://archive.org/details/CarteDesDolmensEtHaouanetsDeBjaEtSesEnvirons.Tunisie) |
 | Clear HLS and static DASH | Synthetic H.264 and silent AAC, plus fixtures with protection declarations. | Validates streams after lossless assembly. Live and encrypted layouts are outside support. |
 | Mixed collections and extractor dispatch | Controlled gallery and Reel-shaped fixture. | Tests assert item order and byte identity. A controlled first-extractor miss falls through to the complementary path. |
 
-## Provider page restrictions
+## Standalone extractor and Dropcord comparison
 
-| Provider | Status for page URLs |
-| --- | --- |
-| Instagram posts and Reels | Reels are video-only subjects. The separate authorized Reel `DhkZ1d3gVeS` returned a page without downloadable video in both builds. The originally reported Reel is live-untested. [Instagram Help](https://help.instagram.com/520831036611383/) |
-| YouTube and Shorts | Playback extraction is excluded. YouTube's developer policies restrict downloading audiovisual content without prior written approval. [YouTube policies](https://developers.google.com/youtube/terms/developer-policies) |
-| TikTok | The documented Display API covers authorized metadata and embeds. No verified page download integration. [TikTok Display API](https://developers.tiktok.com/docs/en/display-api-get-started/) |
-| X, Reddit, Pinterest | Offered downloads and licensed resources can qualify through the generic path. Dedicated page and gallery support is unverified. [X video help](https://help.x.com/en/using-x/x-videos), [Pinterest downloads](https://help.pinterest.com/en-gb/article/download-an-image) |
-| Facebook and Dailymotion | Dedicated download workflows are unverified. Generic discovery depends on source-provided permission. |
-| Vimeo and Twitch | Their documented routes require suitable tokens or roles. Dropcord can consume an already-authorized direct link. Dedicated authenticated download APIs are unverified. [Vimeo download API](https://help.vimeo.com/hc/en-us/articles/12427806914577-About-video-file-download-links-from-the-API), [Twitch Clips](https://dev.twitch.tv/docs/api/reference/clips) |
-| Tumblr and Flickr | No verified dedicated page or album integration. Explicit page download signals and the supplied file URL can qualify. [Flickr API](https://www.flickrhelp.com/hc/en-us/articles/4404070036884-Flickr-API) |
+The standalone commands used yt-dlp 2026.12.12 and gallery-dl 1.32.23 with user configuration and persistent caches disabled. Each row describes one authorized sample. The error excerpts omit URLs and authentication instructions.
 
-This matrix describes the tested authorization and URL paths. Hostname or extractor recognition alone does not establish compatibility.
+| Source and sample | Standalone result | Dropcord result |
+| --- | --- | --- |
+| Instagram, developer-authorized Reel `DhkZ1d3gVeS` | yt-dlp saved a 12,322,908-byte MP4 with 1080 × 1920 VP9 and AAC. gallery-dl returned `HttpError: '401 Unauthorized'`. | The old HTML permission gate skipped both backends. The HTTP adapter also omitted public lookup headers and a newly issued guest CSRF cookie, causing HTTP 400. The updated yt-dlp route saved a validated MKV with 1080 × 1920 VP9 and AAC. |
+| X, NASA John Glenn photograph | gallery-dl saved a 104,088-byte JPEG. [Sample](https://twitter.com/NASA/status/806960800669794305) | The previous adapter rejected the public guest activation POST. With that route and the requested post lookup enabled, Dropcord saved identical bytes. SHA-256 `555d010cf820dcecbf6e65d5010be87908e567b1ec14f257b84c23ecca9c4bf1`. |
+| Pinterest, public-domain Kykkos fresco | gallery-dl saved a 90,594-byte JPEG. [Pin](https://www.pinterest.com/pin/90916486211145676/), [provenance](https://commons.wikimedia.org/wiki/File:Saint_Demetrios,_Kykkos_Monastery.png) | The old order ran yt-dlp first and stopped on its HTTP 403. The image route with gallery-dl first saved identical bytes. SHA-256 `165bcbda40af0e7214a77f971f5d956b5f85af7be0a8a43f7b30a0ee24fe4759`. |
+| Flickr, Project Apollo Archive photo | gallery-dl failed after attempting to obtain a public API key. `TypeError: can only concatenate str (not "bytes") to str`. [Sample](https://www.flickr.com/photos/projectapolloarchive/48334391441) | Both extractor routes reported HTTP 502 in the final source check. The openly licensed HTML fallback saved a 415,045-byte JPEG at 1022 × 1024. |
+| Reddit, public-domain postcard via `i.redd.it` | gallery-dl saved a 117,302-byte JPEG. [Sample provenance](https://commons.wikimedia.org/wiki/File:Kajetan_Saryusz-Wolski_–_Русь.jpg) | Python, the portable executable and `Dropcord.cmd` saved identical 564 × 886 JPEGs. SHA-256 `017fe4d27e6e51369b1e0dd910af9e9025d42dfee3036136e23038ee7943d105`. |
+| YouTube, developer-authorized speech sample `yIKR7AgUUGM` | yt-dlp selected separate VP9 and AAC streams and merged them. `ffprobe` reported 1920 × 1080 at 322.502 s. | Python, the portable executable and `Dropcord.cmd` saved 50,150,910-byte MKVs. All had 1920 × 1080 VP9, AAC and 322.455 s duration. |
+
+## Targeted retrieval verification
+
+**YouTube.** The original player metadata request returned `LOGIN_REQUIRED` with `Sign in to confirm you’re not a bot.` Dropcord had stripped the extractor's ordinary client identification, guest visitor and origin headers. Forwarding those fields only on the requested video's player lookup restored metadata delivery. YouTube provided separate audio renditions for the accepted sample. Dropcord now pairs separate tracks using the same transport when available. The initial output without this correction had no audio. An attempt to mix HLS video with a progressive audio rendition returned HTTP 403. The matched HLS pair transferred successfully and FFmpeg kept both streams. Video `--copy` returned exit 10.
+
+**Reddit.** The bootprint image post, a gallery, two native video posts, a short link and a post linking to external content returned an HTTP 200 verification form in Dropcord. The standalone results included gallery-dl's `You've been blocked by network security.` and yt-dlp's `Account authentication is required.` for the two video posts. The portable executable and launcher identified the verification form on the bootprint post and saved no files. Controlled gallery-dl fixtures verified item ordering, manifest handoff and the primary external link. The post categories remain live-unverified from this network. [Image post](https://www.reddit.com/r/spaceporn/comments/12kv6b5), [gallery](https://www.reddit.com/gallery/13zenkb), [video](https://www.reddit.com/r/space/comments/1sa0605), [second video](https://www.reddit.com/r/interesting/comments/1r66mt4), [external link post](https://www.reddit.com/r/nasa/comments/1s4yhsv)
+
+**Vimeo.** Three public sample pages returned Cloudflare verification HTML with HTTP 200. Their public oEmbed records returned HTTP 200 and the published player returned HTTP 401 with a connection verification message. Standalone yt-dlp reported `The web client only works when logged-in.` after falling back from the missing page configuration. Python, the portable executable and launcher identified the verification response on the silent sample before attempting account authentication. No Vimeo file was verified from this network. Vimeo documents a separate sign-in requirement for downloading the original source file. [Time-lapse clips](https://vimeo.com/46927824), [Earthrise](https://vimeo.com/82715826), [silent clip](https://vimeo.com/471121480), [Vimeo download instructions](https://help.vimeo.com/hc/en-us/articles/12426502581265-How-to-download-a-video-on-Vimeo)
+
+The test build used the pinned runtime dependencies and a system-only PATH. The frozen module inventory includes the YouTube, Reddit, Vimeo, Instagram, Pinterest and X extractors. The source and portable CA bundles match. Bundled FFmpeg and ffprobe processed the delivered streams. Playwright's bundled Node 26.15.1 passed an offline JavaScript test and yt-dlp's runtime check. Deno and yt-dlp-ejs are absent from this build. The verified YouTube retrieval used the regular anonymous player response with JavaScript execution and remote components disabled.
+
+## Additional regression checks
+
+- X's individual-post resolver discarded multi-item results when the page exposed no gallery metadata. It now accepts the media scoped to the requested post in extractor order. Four NASA images matched the standalone downloads byte for byte. The `/photo/2` link returned the second image alone. The separate NASA Ingenuity test saved a 1280 × 720 H.264 video with AAC and 164.885 s duration. [Photo post](https://x.com/nasa/status/2041557036274475228), [video post](https://twitter.com/NASAPersevere/status/1390685833007484928)
+- The live Reel and the Pinterest image revalidated in the portable build. For the NASA Instagram image and carousel checks, gallery-dl returned HTTP 401 and yt-dlp reported `There is no video in this post` or `No video formats found!`. File delivery on those samples and Pinterest video delivery remain unverified. [NASA image](https://www.instagram.com/p/Dg74rqNj37P/), [NASA carousel](https://www.instagram.com/p/DhDfBOmjwUS/)
+
+The originally reported Instagram Reel `Dg5d-BBIU0x` was used for parsing only. Shorts, TikTok, Facebook, Dailymotion, Twitch and Tumblr page downloads are live-unverified. The matrix covers the listed samples and controlled tests.
+
+See [Windows acceptance](ACCEPTANCE.md) for the portable build results.

@@ -27,3 +27,14 @@ class DropError(Exception):
     @property
     def stops_discovery(self) -> bool:
         return self.code in {Exit.RESTRICTED, Exit.RATE_LIMITED, Exit.STORAGE}
+
+
+class AuthenticationRequired(DropError):
+    def __init__(self, origin: tuple[str, str, int], message: str):
+        super().__init__(Exit.RESTRICTED, message)
+        self.origin = origin
+
+
+class BotVerificationRequired(DropError):
+    def __init__(self, detail: str = "The source requires human verification."):
+        super().__init__(Exit.RESTRICTED, f"Bot verification required. {detail}")

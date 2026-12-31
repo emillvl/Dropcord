@@ -39,16 +39,11 @@ The launcher disables delayed expansion, which preserves `!` at its prompt. `cmd
 
 ## Sources and output
 
-Dropcord checks direct responses by file signature and validates files before delivery. For webpages it looks for the primary downloadable item through dedicated metadata APIs, HTML media elements, offered download links, structured metadata and relevant embeds. Pages need an explicit download signal or a recognized license. On permitted dynamic pages, an isolated headless browser can inspect same-origin scripts and the rendered page. Playback and thumbnail URLs alone are insufficient.
+Dropcord checks direct responses by file signature and validates files before delivery. For a post or video page, it checks dedicated resolvers and the bundled yt-dlp and gallery-dl extractors for the requested item. It also looks for offered download links, recognized licenses, structured metadata and relevant embeds through generic page discovery. On permitted dynamic pages, an isolated headless browser can inspect same-origin scripts and the rendered page.
 
 Images and animations include JPEG, PNG, APNG, GIF, WebP, AVIF, BMP and TIFF. The bundled media tools inspect compatible MP4, MOV, MKV, WebM, AVI, MPEG, MP3, WAV, AAC, FLAC, Ogg and related containers. HEIC depends on the bundled decoder and the file layout. Dropcord preserves original file bytes for direct transfers. It assembles supported finite clear HLS and static DASH with stream copy, and chooses one representation per intended item. The [source compatibility matrix](COMPATIBILITY.md) distinguishes tested results from unverified integrations.
 
-Use a direct or signed URL only when you have permission to keep the file. Dropcord respects access denials, rate limits, protected streams, and creator download controls that the source reports. For a source that already supplies an authorized HTTPS bearer token, you can optionally create `%LOCALAPPDATA%\Dropcord\state\session.toml` with the following settings. The token is sent only to the configured origin on jobs starting there. Backend workers and the browser use anonymous requests.
-
-```toml
-origin = "https://media.example.org"
-bearer_token = "YOUR_ALREADY_AUTHORIZED_TOKEN"
-```
+Retrieve media you have permission to keep. Dropcord uses anonymous requests and limits transient guest request data to the relevant platform endpoints. It respects access denials, rate limits, protected streams and reported download controls.
 
 ## Clipboard and cache
 
@@ -76,6 +71,8 @@ The build fetches SHA-256-pinned CPython 3.13.17, FFmpeg, Chromium and hash-lock
 | Result | What to check |
 | --- | --- |
 | No supported downloadable media | Use `--info` or obtain the source's offered direct download. Site playback may be available separately. |
+| Authentication required | The response or extractor indicates that the attempted route requires sign-in. |
+| Bot verification required | The source returned a human verification challenge for the attempted route. |
 | Access denied or expired | Use a current link supplied through a download you are authorized to make. |
 | Rate limited | Wait for any interval the source reports. |
 | Network timeout | `DROPCORD_HTTP_TIMEOUT` and `DROPCORD_JOB_TIMEOUT` set per-operation and overall limits in seconds. Defaults are 15 and 1800. |
