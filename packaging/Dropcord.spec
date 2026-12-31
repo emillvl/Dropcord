@@ -25,6 +25,22 @@ analysis = Analysis(
     hiddenimports=sorted(set(hidden)),
     excludes=["tkinter"],
 )
+
+# FFmpeg and ffprobe load these DLLs beside their own executables. PyInstaller
+# also adds the same inputs at the root during dependency discovery.
+ffmpeg_library_copies = {
+    (Path(destination).name, Path(source))
+    for destination, source, _ in analysis.binaries
+    if Path(destination).parent == Path("ffmpeg")
+    and Path(source).parent == ffmpeg
+    and Path(source).suffix.lower() == ".dll"
+}
+analysis.binaries = [
+    (destination, source, type_code)
+    for destination, source, type_code in analysis.binaries
+    if (destination, Path(source)) not in ffmpeg_library_copies
+]
+
 pyz = PYZ(analysis.pure)
 exe = EXE(pyz, analysis.scripts, [], exclude_binaries=True, name="drop", console=True, upx=False)
 release = COLLECT(exe, analysis.binaries, analysis.datas, name="drop", upx=False)

@@ -8,8 +8,8 @@ The Windows x64 build uses CPython 3.13.17 from the official NuGet package. In t
 | HTTPX, HTTPcore, AnyIO, Beautiful Soup | HTTP, async socket integration and bounded HTML inspection | BSD and MIT licenses |
 | defusedxml | Hardened DASH XML parsing | Python Software Foundation license |
 | Pillow | Image validation and native clipboard image buffers | HPND and bundled image-codec notices |
-| yt-dlp | Permit-gated video and format metadata | Unlicense for the Python wheel. See notices for upstream components. |
-| gallery-dl | Permit-gated gallery and carousel metadata | GPL-2.0-only |
+| yt-dlp | Video and format discovery | Unlicense for the Python wheel. See notices for upstream components. |
+| gallery-dl | Image, gallery, and carousel discovery | GPL-2.0-only |
 | Playwright and bundled Node.js | Isolated browser driver | Apache 2.0 and Node.js notices |
 | Chrome for Testing Headless Shell 161.0.8219.4 | Isolated dynamic page rendering | Included Chromium and third-party notices |
 | FFmpeg/ffprobe n8.1.4-54-gc9f829d653 | Local media inspection and stream-copy processing | Shared LGPL build with version 3 components enabled |

@@ -1,5 +1,22 @@
 # Windows acceptance
 
+## Dropcord 0.4.1
+
+The Windows x64 release was tested on 2026-12-31 under a standard Windows user account. The launcher and executable ran from a portable folder with spaces and Unicode characters and a system-only PATH. The executable SHA-256 is `cf66082eb99ebb21255fa4cf3e78a566f615fefd47d211e8380b644220503a50`. All 103 automated tests, Ruff, and mypy passed.
+
+| Check | Result |
+| --- | --- |
+| Terminal and launcher | The interactive console used the requested help colors and showed processing on a new line after a live download reached 100%. With redirected streams, the command output was plain. The launcher stayed idle with a URL on the clipboard and reported usage for incomplete commands. |
+| Default and custom saves | A NASA JPEG went to Pictures and the MDN sample MP4 went to Videos. The JPEG saved to a custom Unicode path matched the default save. A Unicode YouTube filename saved intact. |
+| Windows clipboard | After process exit, one NASA still and one Pinterest still each exposed a file and a native image format. The NASA carousel exposed two original files in source order. Cleanup kept the files referenced by the active clipboard. Video `--copy` returned exit 10 with `Can't copy videos to the clipboard.` |
+| YouTube and X | The authorized YouTube speech sample saved as 1920 × 1080 VP9 with AAC at 322.455 s. X saved NASA's 800 × 800 JPEG and a 1280 × 720 H.264 video with AAC at 164.885 s. |
+| Instagram | The authorized Reel saved as 1080 × 1920 VP9 with AAC at 50.089 s. A NASA still saved at 1440 × 1440, and both 1080 × 1350 carousel JPEGs matched the original hashes in source order. |
+| Pinterest | The short and full URLs saved the same 714 × 736 JPEG. The original 160 × 350 GIF retained all 42 frames. Two reported video pins resolved to HLS with AAC. Video file delivery remains unverified because audio provenance and download permission could not be confirmed. |
+| Direct links and page discovery | Direct NASA and MDN files saved. Flickr's Project Apollo Archive page returned an original 1022 × 1024 JPEG through generic page discovery. Internet Archive delivered the CC0 map. |
+| Access errors | Reddit and Vimeo samples reported human verification. Wikimedia Commons returned HTTP 429 on the CC0 image and its retry. The fixture suite verified distinct sign-in, restriction, expiry, rate-limit, and network errors. |
+
+The package removes seven duplicate FFmpeg DLLs, saving about 164 MiB in the extracted runtime. Both packaged media tools started with their DLLs beside them, and the live merge tests used those tools. The release builder checks the ZIP inventory and CRC, extracts it to a new location, and runs the bundled executable and launcher with a system-only PATH.
+
 ## Instagram posts and Pinterest share links
 
 On 2026-12-31, the root launcher loaded the verified Windows x64 runtime with a system-only PATH. Its executable SHA-256 is `6460097599276d35c0fe8d76dedb7463ccc142771c8fc9f0aa893d52ec2ac6f2`. The module inventory includes both extractors for Instagram and Pinterest. All 101 automated tests, Ruff and mypy passed.

@@ -2,6 +2,8 @@
 
 Verification through **2026-12-31**. Controlled URLs are served by `tests/conftest.py` on an isolated loopback origin. These tests use generated images and video with silent AAC. The test harness explicitly permits its own origin. Production address policy blocks private and loopback resources.
 
+The 0.4.1 Windows tests reverified packaged saves from YouTube, X, Instagram, Pinterest image and GIF pins, direct NASA and MDN links, Flickr page discovery, and Internet Archive. Reddit and Vimeo still returned verification challenges on the tested post pages. The Wikimedia Commons image returned HTTP 429. The two reported Pinterest video pins exposed HLS metadata and an AAC rendition. These checks do not verify live Pinterest video file delivery. [Windows acceptance results](ACCEPTANCE.md)
+
 | Source and URL category | Authorized material and expected result | Observed coverage |
 | --- | --- | --- |
 | Direct HTTP with opaque paths, redirects, Unicode and signed queries | Generated PNG and BMP. Save byte-for-byte with inferred file types. | Controlled Windows tests cover MIME mismatch, absent length, signed repeated parameters, 405 on HEAD, resume, restart, truncation and collisions. |

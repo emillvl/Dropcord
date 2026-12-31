@@ -1,4 +1,4 @@
-"""Run the live Windows checks with permitted media and restore a text clipboard."""
+"""Check Windows save and copy with permitted media."""
 
 import ctypes
 import hashlib
@@ -78,7 +78,7 @@ def file_hash(path: Path) -> str:
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def verify(distribution: Path, work: Path, wait_for_paste: bool):
+def verify(distribution: Path, work: Path, wait_for_paste: bool, replace_clipboard: bool = False):
     sys.path.insert(0, str(ROOT / "src"))
     from dropcord.clipboard import CF_DIBV5, Clipboard
     from dropcord.windows import known_folder
@@ -86,12 +86,12 @@ def verify(distribution: Path, work: Path, wait_for_paste: bool):
     executable = distribution / "bin" / "drop.exe"
     launcher = distribution / "Dropcord.cmd"
     clipboard = Clipboard()
-    existing = clipboard_formats(clipboard)
-    if existing - {1, 7, 13, 16}:
+    restore_text = clipboard_formats(clipboard) <= {1, 7, 13, 16}
+    if not restore_text and not replace_clipboard:
         raise RuntimeError(
-            "The clipboard contains formats beyond plain text. The test preserved its contents."
+            "The clipboard contains data this test can't restore. Copy plain text before running it."
         )
-    original = read_text(clipboard)
+    original = read_text(clipboard) if restore_text else None
     env = environment()
     evidence = {"build_sha256": file_hash(executable), "commands": []}
     temporary_outputs = []
@@ -160,7 +160,7 @@ def verify(distribution: Path, work: Path, wait_for_paste: bool):
             assert (
                 b"Dropcord ready" in output
                 and errors.count(b"Usage") == 2
-                and b"Resolving media" not in output
+                and b"Finding media" not in output
             )
         assert read_text(clipboard) == URL_A
         command([IMAGE, "--info"])
@@ -209,7 +209,8 @@ def verify(distribution: Path, work: Path, wait_for_paste: bool):
                 assert pasted.is_file() and file_hash(pasted) == image_sha
                 evidence["explorer_sha256"] = file_hash(pasted)
     finally:
-        write_text(clipboard, original)
+        if restore_text:
+            write_text(clipboard, original)
         for path in temporary_outputs:
             with suppress(OSError):
                 path.unlink()
@@ -224,4 +225,5 @@ if __name__ == "__main__":
         Path(sys.argv[1]).resolve(strict=True),
         Path(sys.argv[2]).resolve(strict=True),
         "--wait-for-paste" in sys.argv[3:],
+        "--replace-clipboard" in sys.argv[3:],
     )

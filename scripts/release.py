@@ -121,6 +121,16 @@ def smoke(folder: Path, work: Path) -> None:
         if not (folder / relative).is_file():
             raise RuntimeError(f"Missing release component {relative}")
     env = environment()
+    for tool in ("ffmpeg", "ffprobe"):
+        result = subprocess.run(
+            [drop.parent / "_internal" / "ffmpeg" / f"{tool}.exe", "-version"],
+            cwd=work,
+            env=env,
+            capture_output=True,
+            timeout=20,
+        )
+        if result.returncode or f"{tool} version".encode("ascii") not in result.stdout:
+            raise RuntimeError(f"The packaged {tool} couldn't start (exit {result.returncode}).")
     for args, code in ((["--help"], 0), ([], 2), (["--copy"], 2), (["--version"], 2)):
         result = subprocess.run(
             [drop, *args],
@@ -130,9 +140,12 @@ def smoke(folder: Path, work: Path) -> None:
             capture_output=True,
             timeout=20,
         )
-        if result.returncode != code or b"Usage" not in result.stdout + result.stderr:
-            raise RuntimeError(f"The unpacked drop command failed its {args} smoke test")
-    # Establish that a colliding executable can be present without running it.
+        output = result.stdout + result.stderr
+        if result.returncode != code or b"Usage" not in output or b"\x1b" in output:
+            raise RuntimeError(
+                f"The packaged command failed the redirected output check for {args}."
+            )
+    # Check that a local drop.exe cannot shadow the bundled command.
     conflict = work / "drop.exe"
     conflict.write_bytes(b"Not an executable")
     launcher = folder / "Dropcord.cmd"
@@ -151,7 +164,9 @@ def smoke(folder: Path, work: Path) -> None:
         or b"Dropcord ready." not in result.stdout
         or b"Usage" not in result.stdout
     ):
-        raise RuntimeError("The relocated launcher's command-resolution smoke test failed")
+        raise RuntimeError(
+            "The launcher couldn't run its bundled drop.exe from the relocated package."
+        )
 
 
 def inventory(folder: Path) -> list[Path]:
@@ -165,6 +180,7 @@ def zip_release(folder: Path, archive: Path, stage: Path):
                 f"{folder.name}/{path.relative_to(folder).as_posix()}", (2026, 12, 30, 0, 0, 0)
             )
             entry.compress_type = ZIP_DEFLATED
+            entry.compress_level = 9
             entry.create_system = 0
             with (
                 path.open("rb") as source,
@@ -176,7 +192,9 @@ def zip_release(folder: Path, archive: Path, stage: Path):
         names = result.namelist()
         expected = {prefix + file.relative_to(folder).as_posix() for file in inventory(folder)}
         if len(names) != len(expected) or set(names) != expected or result.testzip():
-            raise RuntimeError("The release ZIP failed its inventory or CRC checks")
+            raise RuntimeError(
+                "The ZIP contents didn't match the staged files or failed the CRC check."
+            )
         for name in names:
             item = Path(name)
             if any(
