@@ -13,14 +13,15 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
+PACKAGING = ROOT / "packaging"
 DOCS = (
     "README.md",
     "LICENSE",
-    "ACCEPTANCE.md",
-    "COMPATIBILITY.md",
-    "DEPENDENCIES.md",
-    "PERFORMANCE.md",
-    "RELEASE_NOTES.md",
+    "docs/ACCEPTANCE.md",
+    "docs/COMPATIBILITY.md",
+    "docs/DEPENDENCIES.md",
+    "docs/PERFORMANCE.md",
+    "docs/RELEASE_NOTES.md",
 )
 REQUIRED = (
     "Dropcord.cmd",
@@ -47,14 +48,14 @@ def digest(path: Path) -> str:
 def notices(path: Path) -> None:
     inputs = ROOT / ".build" / "inputs"
     path.mkdir()
-    shutil.copyfile(ROOT / "DEPENDENCIES.md", path / "README.md")
+    shutil.copyfile(ROOT / "docs" / "DEPENDENCIES.md", path / "README.md")
     shutil.copyfile(inputs / "cpython" / "tools" / "LICENSE.txt", path / "CPython.txt")
     shutil.copyfile(next((inputs / "ffmpeg").glob("*/LICENSE.txt")), path / "FFmpeg.txt")
     shutil.copyfile(
         inputs / "chromium" / "chrome-headless-shell-win64" / "LICENSE.headless_shell",
         path / "Chromium.txt",
     )
-    for line in (ROOT / "requirements-runtime.lock").read_text(encoding="ascii").splitlines():
+    for line in (PACKAGING / "requirements-runtime.lock").read_text(encoding="ascii").splitlines():
         if not line or line.startswith("#"):
             continue
         package, version = line.split()[0].split("==", 1)
@@ -212,11 +213,13 @@ def release(frozen: Path, distribution: Path) -> None:
         launcher = (ROOT / "Dropcord.cmd").read_text(encoding="ascii")
         (folder / "Dropcord.cmd").write_text(launcher, encoding="ascii", newline="\r\n")
         for doc in DOCS:
-            (folder / doc).write_text(
+            target = folder / doc
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(
                 (ROOT / doc).read_text(encoding="utf-8"), encoding="utf-8", newline="\n"
             )
         notices(folder / "THIRD_PARTY_NOTICES")
-        metadata = json.loads((ROOT / "build-inputs.json").read_text(encoding="utf-8"))
+        metadata = json.loads((PACKAGING / "build-inputs.json").read_text(encoding="utf-8"))
         (folder / "RELEASE.json").write_text(
             json.dumps(
                 {

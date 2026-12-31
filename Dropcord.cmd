@@ -1,8 +1,9 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 set "DropcordBin=%~dp0bin"
+if not exist "%DropcordBin%\drop.exe" set "DropcordBin=%~dp0dist\Dropcord\bin"
 if not exist "%DropcordBin%\drop.exe" (
-    echo Dropcord could not find its bundled bin\drop.exe. 1>&2
+    echo Dropcord could not find its runtime. Extract the full Windows package. 1>&2
     exit /b 1
 )
 set "PATH=%DropcordBin%;%PATH%"

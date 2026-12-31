@@ -4,7 +4,9 @@ Dropcord is a portable Windows x64 command-line tool for saving media you have p
 
 ## Run Dropcord
 
-Extract the entire ZIP to a folder you control and double-click `Dropcord.cmd`. The `dropcord>` prompt uses the bundled executable for that session. Keep `bin` and `bin\_internal` together. Commands share the terminal's working directory, so relative `--out` paths resolve from the directory shown by `cd`.
+For the local build, double-click `Dropcord.cmd` in the repository root. It uses the runtime in `dist\Dropcord`.
+
+For a portable ZIP, extract the entire archive and double-click its `Dropcord.cmd`. Keep `bin` and `bin\_internal` together. Relative `--out` paths resolve from the directory shown by `cd` at the `dropcord>` prompt.
 
 ```cmd
 drop "<url>"
@@ -41,7 +43,7 @@ The launcher disables delayed expansion, which preserves `!` at its prompt. `cmd
 
 Dropcord checks direct responses by file signature and validates files before delivery. For a post or video page, it checks dedicated resolvers and the bundled yt-dlp and gallery-dl extractors for the requested item. It also looks for offered download links, recognized licenses, structured metadata and relevant embeds through generic page discovery. On permitted dynamic pages, an isolated headless browser can inspect same-origin scripts and the rendered page.
 
-Images and animations include JPEG, PNG, APNG, GIF, WebP, AVIF, BMP and TIFF. The bundled media tools inspect compatible MP4, MOV, MKV, WebM, AVI, MPEG, MP3, WAV, AAC, FLAC, Ogg and related containers. HEIC depends on the bundled decoder and the file layout. Dropcord preserves original file bytes for direct transfers. It assembles supported finite clear HLS and static DASH with stream copy, and chooses one representation per intended item. The [source compatibility matrix](COMPATIBILITY.md) distinguishes tested results from unverified integrations.
+Images and animations include JPEG, PNG, APNG, GIF, WebP, AVIF, BMP and TIFF. The bundled media tools inspect compatible MP4, MOV, MKV, WebM, AVI, MPEG, MP3, WAV, AAC, FLAC, Ogg and related containers. HEIC depends on the bundled decoder and the file layout. Dropcord preserves original file bytes for direct transfers. It assembles supported finite clear HLS and static DASH with stream copy, and chooses one representation per intended item. See the [source compatibility matrix](docs/COMPATIBILITY.md) for verified results.
 
 Retrieve media you have permission to keep. Dropcord uses anonymous requests and limits transient guest request data to the relevant platform endpoints. It respects access denials, rate limits, protected streams and reported download controls.
 
@@ -64,7 +66,7 @@ From Windows x64 PowerShell 7, run:
 .\.venv\Scripts\python.exe -m mypy src/dropcord
 ```
 
-The build fetches SHA-256-pinned CPython 3.13.17, FFmpeg, Chromium and hash-locked wheels into project-local directories. `-Offline` rebuilds from cached inputs. It creates a ZIP and companion SHA-256 file in `dist` and tests the extracted launcher from a moved path with a system-only PATH and a competing command in the working directory. The ZIP also includes a file-level `SHA256SUMS` manifest. Component sources and notices are recorded in [Dependencies](DEPENDENCIES.md).
+The build uses the inputs and dependency locks in `packaging/`. It fetches SHA-256-pinned CPython 3.13.17, FFmpeg, Chromium and hash-locked wheels into project-local directories. `-Offline` rebuilds from cached inputs. Build runs and tool caches live under `.build`. The build creates a ZIP and companion SHA-256 file in `dist` and tests the extracted launcher from a moved path with a system-only PATH and a competing command in the working directory. The ZIP also includes a file-level `SHA256SUMS` manifest. Component sources and notices are recorded in [Dependencies](docs/DEPENDENCIES.md).
 
 ## Troubleshooting
 
@@ -83,4 +85,4 @@ Set `DROPCORD_CACHE_TARGET_MIB` to adjust the soft cache target. Set `DROPCORD_D
 
 Exit codes are `0` for complete success, `2` for usage, `3` for unavailable or unsupported media, `4` for access restrictions, `5` for rate limits, `6` for network failures, `7` for storage, `8` for invalid media, `9` for destination errors, `10` for clipboard errors, `11` for processing, `12` for internal failures, `13` for partial delivery, `14` for missing components, `15` for expired resources, and `130` for cancellation.
 
-See the [Windows acceptance record](ACCEPTANCE.md), [performance measurements](PERFORMANCE.md), and [release notes](RELEASE_NOTES.md).
+See the [Windows acceptance record](docs/ACCEPTANCE.md), [performance measurements](docs/PERFORMANCE.md), and [release notes](docs/RELEASE_NOTES.md).

@@ -1,6 +1,6 @@
 # Dependencies
 
-The Windows x64 build uses CPython 3.13.17 from the official NuGet package. `build-inputs.json` records the exact input URLs and SHA-256 hashes. The two requirements locks name each compatible binary wheel and its SHA-256. Runtime dependencies are separated from packaging, lint, type-check, and test tools. [CPython Windows distribution](https://docs.python.org/3.13/using/windows.html#the-nuget-org-packages)
+The Windows x64 build uses CPython 3.13.17 from the official NuGet package. In the source tree, `packaging/build-inputs.json` records the exact input URLs and SHA-256 hashes. The two requirements locks in `packaging/` list each wheel and its SHA-256. Runtime dependencies are separated from packaging, lint, type-check and test tools. [CPython Windows distribution](https://docs.python.org/3.13/using/windows.html#the-nuget-org-packages)
 
 | Runtime component | Responsibility | License or notice |
 | --- | --- | --- |

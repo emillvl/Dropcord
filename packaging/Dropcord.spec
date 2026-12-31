@@ -2,7 +2,7 @@ from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
 
-root = Path(SPECPATH)
+root = Path(SPECPATH).resolve().parent
 inputs = root / ".build" / "inputs"
 ffmpeg = next((inputs / "ffmpeg").glob("*/bin"))
 chromium = inputs / "chromium" / "chrome-headless-shell-win64"
