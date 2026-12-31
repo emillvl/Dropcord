@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from contextlib import redirect_stderr, redirect_stdout, suppress
 from dataclasses import replace
 from multiprocessing.connection import Connection
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from .backend_requests import anonymous_endpoint_headers
 from .discovery import Page, candidate, open_license
@@ -27,7 +27,7 @@ from .network import (
     raw_stream,
     read_small,
 )
-from .sources import form, host_of, under
+from .sources import form, host_of, instagram_post, under
 from .urls import origin, resource_url
 
 _RECOVERABLE_HTTP = frozenset({400, 404, 405, 406, 415, 422})
@@ -83,6 +83,12 @@ def redacted_exception(error: Exception) -> str:
 
 def _download_disabled(entry: dict) -> bool:
     return any(entry.get(key) is False for key in _DOWNLOAD_FLAGS)
+
+
+def _check_instagram_product(product: dict) -> None:
+    clips = product.get("clips_metadata")
+    if _download_disabled(product) or isinstance(clips, dict) and _download_disabled(clips):
+        raise DropError(Exit.RESTRICTED, "The source reports that downloads are disabled.")
 
 
 async def _metadata(
@@ -165,6 +171,8 @@ def _video(fetch, url: str, collection: bool):
     from yt_dlp.networking.exceptions import HTTPError
     from yt_dlp.utils import DownloadError, ExtractorError, GeoRestrictedError
 
+    photos_allowed = instagram_post(url)
+
     class GuardedYDL(YoutubeDL):
         def urlopen(self, req):
             if isinstance(req, str):
@@ -176,6 +184,13 @@ def _video(fetch, url: str, collection: bool):
             if status >= 400:
                 raise HTTPError(response)
             return response
+
+        def process_ie_result(self, ie_result, download=True, extra_info=None):
+            if photos_allowed and ie_result.get("_dropcord_photo") is True:
+                # The public post already identifies an image. The video's
+                # format selector cannot process an image-only entry.
+                return ie_result
+            return super().process_ie_result(ie_result, download, extra_info)
 
     params = {
         "quiet": True,
@@ -206,14 +221,27 @@ def _video(fetch, url: str, collection: bool):
                     return "Instagram"
 
                 def _extract_product(self, product_info, *args, **kwargs):
-                    clips = product_info.get("clips_metadata")
-                    if _download_disabled(product_info) or (
-                        isinstance(clips, dict) and _download_disabled(clips)
-                    ):
-                        raise DropError(
-                            Exit.RESTRICTED, "The source reports that downloads are disabled."
-                        )
+                    product = (
+                        product_info[0]
+                        if isinstance(product_info, list) and product_info
+                        else product_info
+                    )
+                    if isinstance(product, dict):
+                        _check_instagram_product(product)
                     return super()._extract_product(product_info, *args, **kwargs)
+
+                def _extract_product_media(self, product_media):
+                    _check_instagram_product(product_media)
+                    result = super()._extract_product_media(product_media)
+                    if photos_allowed and product_media.get("media_type") == 1:
+                        photos = _instagram_photo_formats(product_media)
+                        if not photos:
+                            raise DropError(
+                                Exit.NO_MEDIA,
+                                "Instagram did not publish an image rendition for the post item.",
+                            )
+                        result.update(_dropcord_photo=True, formats=photos)
+                    return result
 
             ydl.add_info_extractor(GuardedInstagram())
         try:
@@ -273,6 +301,25 @@ def _video(fetch, url: str, collection: bool):
         formats = [
             item for item in formats[:240] if isinstance(item, dict) and not item.get("has_drm")
         ]
+        if photos_allowed and entry.get("_dropcord_photo") is True:
+            name = text(entry.get("title"))
+            if name.startswith("Video by "):
+                name = "Photo by " + name.removeprefix("Video by ")
+            for fmt in formats:
+                option = candidate(
+                    url,
+                    fmt.get("url"),
+                    Kind.IMAGE,
+                    name=name,
+                    width=integer(fmt.get("width")),
+                    height=integer(fmt.get("height")),
+                )
+                if option:
+                    options.append(option)
+            if not options:
+                return []
+            items.append(Item(text(entry.get("id")) or str(index), options, Kind.IMAGE))
+            continue
         formats = [fmt for fmt in formats if fmt.get("protocol") in _HLS_FORMATS | _FILE_FORMATS]
         has_video = any(fmt.get("vcodec") != "none" for fmt in formats)
         audio = [
@@ -330,6 +377,53 @@ def _video(fetch, url: str, collection: bool):
     return items
 
 
+def _instagram_photo_formats(product: dict) -> list[dict]:
+    versions = product.get("image_versions2")
+    renditions = versions.get("candidates") if isinstance(versions, dict) else None
+    if not isinstance(renditions, list):
+        return []
+
+    original_width = integer(product.get("original_width")) or 0
+    original_height = integer(product.get("original_height")) or 0
+    formats: list[dict] = []
+    highest = (False, 0)
+    for rendition in renditions[:40]:
+        if not isinstance(rendition, dict) or not isinstance(address := rendition.get("url"), str):
+            continue
+        try:
+            parts = urlsplit(address)
+            host = parts.hostname or ""
+            transform = parse_qs(parts.query, max_num_fields=64).get("stp", [""])[0]
+        except ValueError:
+            continue
+        if parts.scheme != "https" or not (
+            under(host, "cdninstagram.com") or under(host, "fbcdn.net")
+        ):
+            continue
+
+        # Crop presets belong to previews. Fit presets specify a bounding box,
+        # and the URL with no resize preset can use the declared original size.
+        resize = re.search(r"(?:^|_)([ps])([1-9]\d{0,4})x([1-9]\d{0,4})(?:_|$)", transform)
+        if resize and resize[1] == "p":
+            continue
+        width = integer(rendition.get("width")) or 0
+        height = integer(rendition.get("height")) or 0
+        if not (width and height) and original_width and original_height:
+            scale = (
+                min(1, int(resize[2]) / original_width, int(resize[3]) / original_height)
+                if resize
+                else 1
+            )
+            width, height = round(original_width * scale), round(original_height * scale)
+        quality = (resize is None and not (width and height), width * height)
+        if quality > highest:
+            highest = quality
+            formats.clear()
+        if quality == highest:
+            formats.append({"url": address, "width": width or None, "height": height or None})
+    return formats
+
+
 def _gallery(fetch, url: str, collection: bool) -> Resolution | None:
     from gallery_dl import config, exception, extractor
     from gallery_dl.extractor.message import Message
@@ -374,6 +468,7 @@ def _gallery(fetch, url: str, collection: bool) -> Resolution | None:
     seen = set()
     external = None
     reddit_post = instance.category == "reddit" and instance.subcategory == "submission"
+    pinterest_pin = instance.category == "pinterest" and instance.subcategory == "pin"
     tweet_id = (
         instance.tweet_id
         if instance.category == "twitter" and instance.subcategory == "tweet"
@@ -417,9 +512,21 @@ def _gallery(fetch, url: str, collection: bool) -> Resolution | None:
                 manifest = value.removeprefix("ytdl:")
                 if urlsplit(manifest).path.endswith((".mpd", ".m3u8")):
                     value = manifest
-            if value in seen:
+            if pinterest_pin and (meta.get("carousel_data") or meta.get("story_pin_data")):
+                collection = True
+            if pinterest_pin and value.startswith("ytdl:") and meta.get("_ytdl_manifest") == "hls":
+                manifest = value.removeprefix("ytdl:")
+                parts = urlsplit(manifest)
+                if (
+                    parts.scheme == "https"
+                    and re.fullmatch(r"v\d*\.pinimg\.com", parts.hostname or "")
+                    and parts.path.endswith(".m3u8")
+                ):
+                    value = manifest
+            key = (meta.get("num") if pinterest_pin and collection else None, value)
+            if key in seen:
                 continue
-            seen.add(value)
+            seen.add(key)
             entry = candidate(
                 url,
                 value,
@@ -433,8 +540,21 @@ def _gallery(fetch, url: str, collection: bool) -> Resolution | None:
                 if meta.get("downloadable") is True
                 else "",
             )
-            if not entry:
+            if not entry or pinterest_pin and collection and entry.kind is Kind.AUDIO:
                 continue
+            if pinterest_pin:
+                if not collection and meta.get("is_video") is True and entry.kind is Kind.IMAGE:
+                    continue
+                permission = (
+                    "is_eligible_for_video_download"
+                    if entry.kind is Kind.VIDEO
+                    else "is_eligible_for_image_download"
+                )
+                if meta.get(permission) is False:
+                    raise DropError(
+                        Exit.RESTRICTED,
+                        "Pinterest reports that this media is ineligible for download.",
+                    )
             items.append(Item(str(len(items) + 1), [entry], entry.kind))
     except (exception.AuthRequired, exception.AuthenticationError) as error:
         raise AuthenticationRequired(origin(url), redacted_exception(error)) from None
@@ -462,8 +582,22 @@ def _worker(pipe: Connection, engine: str, url: str, collection: bool, fixture):
         )
         http = Http(fixture=fixture, timeout=6, guest=guest)
 
-        def fetch(*args):
-            return loop.run(_metadata(http, *args, source=url))
+        def fetch(target, *args):
+            try:
+                return loop.run(_metadata(http, target, *args, source=url))
+            except DropError as error:
+                if type(error) is DropError and error.code is Exit.RESTRICTED:
+                    parts = urlsplit(target)
+                    if under(parts.hostname or "", "instagram.com") and re.fullmatch(
+                        r"/api/v1/media/\d+/info/", parts.path
+                    ):
+                        raise DropError(error.code, f"Instagram media metadata: {error}") from error
+                    if (
+                        under(parts.hostname or "", "pinterest.com")
+                        and parts.path == "/resource/PinResource/get/"
+                    ):
+                        raise DropError(error.code, f"Pinterest pin metadata: {error}") from error
+                raise
 
         try:
             if engine == "yt-dlp":
@@ -495,13 +629,7 @@ def _worker(pipe: Connection, engine: str, url: str, collection: bool, fixture):
 
 async def extract(engine: str, url: str, page: Page, http: Http) -> Resolution | None:
     video_only, explicit_collection = form(url)
-    host = host_of(url)
-    collection = not video_only and (
-        page.collection
-        or explicit_collection
-        or under(host, "instagram.com")
-        and urlsplit(url).path.startswith("/p/")
-    )
+    collection = not video_only and (page.collection or explicit_collection or instagram_post(url))
     context = multiprocessing.get_context("spawn")
     receiver, sender = context.Pipe(duplex=False)
     process = context.Process(target=_worker, args=(sender, engine, url, collection, http.fixture))

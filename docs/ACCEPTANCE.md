@@ -1,5 +1,19 @@
 # Windows acceptance
 
+## Instagram posts and Pinterest share links
+
+On 2026-12-31, the root launcher loaded the verified Windows x64 runtime with a system-only PATH. Its executable SHA-256 is `6460097599276d35c0fe8d76dedb7463ccc142771c8fc9f0aa893d52ec2ac6f2`. The module inventory includes both extractors for Instagram and Pinterest. All 101 automated tests, Ruff and mypy passed.
+
+| Sample | Saved file verification | Native clipboard verification |
+| --- | --- | --- |
+| NASA Instagram still | One original 1440 × 1440 JPEG, 409,270 bytes. | |
+| NASA Instagram carousel | Two original 1080 × 1350 JPEGs in source order, 457,085 and 437,985 bytes. Both hashes matched the independent source check. | After Dropcord exited, one CF_HDROP list contained both files in source order. The hashes matched the saved files. |
+| Download-eligible Pinterest image | The short and full URLs saved the same original 714 × 736 JPEG, 74,560 bytes. The hash matched standalone gallery-dl. | After Dropcord exited, CF_HDROP held one matching file and CF_DIBV5 was available to image applications. |
+| Download-eligible Pinterest GIF | The executable saved the original 160 × 350 GIF, 1,837,059 bytes. All 42 frames decoded and the hash matched standalone gallery-dl. | |
+| Authorized Instagram Reel | FFprobe verified VP9 at 1080 × 1920, AAC and 50.089 s. The same media was also saved through its `/p/` URL. | Video `--copy` returned exit 10 with `Can't copy videos to the clipboard.` The previous image remained on the clipboard. |
+
+Each reported Instagram carousel resolved to three stills during metadata inspection. The second reported Pinterest link resolved to HLS with an AAC rendition. The underlying extractor errors, the full-length pin comparison and the remaining file coverage are recorded in the [source compatibility results](COMPATIBILITY.md).
+
 ## Targeted retrieval test build
 
 On 2026-12-31, an offline freeze supplied a local Windows x64 test build. The Windows launcher ran from a relocated folder with spaces and Unicode characters using a system-only PATH. The YouTube sample was saved through standalone yt-dlp, Python Dropcord, the frozen executable and the launcher. `ffprobe` verified 1080p VP9 and AAC in each output. The portable build also validated a Reddit CDN image, the X photos and video, a Pinterest image, the Instagram Reel, the direct MDN MP4, and the Project Apollo Archive photo from generic page discovery. The Reddit post and Vimeo samples returned verification challenges in the executable and launcher. [Detailed source-by-source results](COMPATIBILITY.md)

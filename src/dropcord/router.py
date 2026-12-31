@@ -23,7 +23,7 @@ from .network import (
     raw_stream,
     read_small,
 )
-from .sources import NATIVE, extractable_post, form
+from .sources import NATIVE, extractable_post, form, instagram_post, pinterest_pin_id
 from .storage import supplied_name
 from .streams import manifest_options, manifest_type
 from .transfer import Seed
@@ -111,9 +111,10 @@ class Router:
                 yield Discovery(replace(found, original=original))
 
         if extractable_post(landed):
+            prefer_video = page.video or form(landed)[0] or instagram_post(landed)
             engines = (
                 ("yt-dlp", "gallery-dl")
-                if page.video or form(landed)[0]
+                if prefer_video and not pinterest_pin_id(landed)
                 else ("gallery-dl", "yt-dlp")
             )
             for engine in engines:

@@ -5,13 +5,12 @@ import re
 from collections.abc import Mapping
 from urllib.parse import parse_qs, urlsplit
 
-from .sources import under
+from .sources import pinterest_pin_id, under
 
 _X_ITEM = re.compile(
     r"/(?:[^/]+/status|i/web/status)/(\d{1,22})(?:/(?:photo|video)/[1-4]|/[^/]*)?/?\Z"
 )
 _X_LOOKUP = re.compile(r"/i/api/graphql/[\w-]{5,100}/(?:TweetResultByRestId|TweetDetail)\Z")
-_PIN_ITEM = re.compile(r"/pin/(?:[^/]+--)?(\d{1,24})/?\Z")
 _YOUTUBE_ID = re.compile(r"[a-zA-Z0-9_-]{11}\Z")
 _PIN_HEADERS = {
     "x-app-version",
@@ -71,11 +70,9 @@ def anonymous_endpoint_headers(
             and re.fullmatch(r"\d{1,48}", guest)
         ):
             return {"Authorization": bearer, "X-Guest-Token": guest}
-    elif under(host, "pinterest.com"):
-        pin = _PIN_ITEM.fullmatch(requested.path)
+    elif pin := pinterest_pin_id(source):
         if (
-            pin is None
-            or method != "GET"
+            method != "GET"
             or target.hostname != host
             or target.path != "/resource/PinResource/get/"
         ):
@@ -86,7 +83,7 @@ def anonymous_endpoint_headers(
         except (ValueError, RecursionError):
             return {}
         options = details.get("options") if isinstance(details, dict) else None
-        if isinstance(options, dict) and str(options.get("id")) == pin[1]:
+        if isinstance(options, dict) and str(options.get("id")) == pin:
             public = {key: value for key, value in values.items() if key in _PIN_HEADERS}
             if _CSRF_COOKIE.fullmatch(values.get("cookie", "")):
                 public["Cookie"] = values["cookie"]

@@ -1,6 +1,6 @@
 import asyncio
 import json
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx
 import pytest
@@ -116,8 +116,9 @@ def test_x_guest_context_is_restricted_to_one_post():
     assert not anonymous_endpoint_headers(source, bootstrap, "GET", headers)
 
 
-def test_pinterest_context_ignores_account_cookies_and_other_pins():
-    source = "https://www.pinterest.com/pin/123/"
+@pytest.mark.parametrize("suffix", ("/", "/sent/?invite_code=fixture"))
+def test_pinterest_context_ignores_account_cookies_and_other_pins(suffix):
+    source = "https://www.pinterest.com/pin/123" + suffix
     path = "https://www.pinterest.com/resource/PinResource/get/"
     target = path + "?" + urlencode({"data": json.dumps({"options": {"id": "123"}})})
     headers = {"X-APP-VERSION": "public-test", "Cookie": "csrftoken=guest; sessionid=private"}
@@ -132,6 +133,10 @@ def test_pinterest_context_ignores_account_cookies_and_other_pins():
     )
     assert not anonymous_endpoint_headers(source, target.replace("123", "124"), "GET", headers)
     assert not anonymous_endpoint_headers(source, target, "POST", headers)
+    assert not anonymous_endpoint_headers(source, target.replace("www.", "other."), "GET", headers)
+    assert not anonymous_endpoint_headers(
+        "https://www.pinterest.com/pin/123/related/", target, "GET", headers
+    )
 
 
 def test_youtube_player_lookup_omits_gate_overrides_and_is_scoped_to_the_video():
@@ -367,6 +372,130 @@ def test_reddit_extractor_preserves_post_gallery_manifest_and_external_link():
     assert video and video.items[0].candidates[0].protocol is Protocol.DASH
     linked = extract({"url": external})
     assert linked and linked.linked_media == external and not linked.items
+
+
+def test_instagram_post_preserves_stills_and_video_in_source_order(monkeypatch):
+    from yt_dlp.extractor.instagram import InstagramIE
+
+    cdn = "https://scontent.cdninstagram.com/"
+
+    def photo(pk, name):
+        return {
+            "pk": pk,
+            "media_type": 1,
+            "original_width": 1080,
+            "original_height": 1350,
+            "image_versions2": {
+                "candidates": [
+                    {"url": cdn + name + ".jpg?stp=e35_s640x640"},
+                    {"url": cdn + name + ".jpg?stp=e35"},
+                    {"url": cdn + "crop.jpg?stp=e35_p720x720", "width": 720, "height": 720},
+                    {"url": "https://unrelated.test/image.jpg", "width": 4000, "height": 4000},
+                ],
+            },
+        }
+
+    first = photo(11, "first")
+    last = photo(13, "last")
+    clip = {
+        "pk": 12,
+        "media_type": 2,
+        "has_audio": False,
+        "video_codec": "h264",
+        "video_versions": [{"id": "source", "url": cdn + "clip.mp4", "width": 480, "height": 640}],
+        "image_versions2": {"candidates": [{"url": cdn + "poster.jpg"}]},
+    }
+
+    def run(product, path="p", collection=True):
+        def extract(self, _url):
+            return self._extract_product(product, video_id="Example", get_comments=False)
+
+        def fetch(*args):
+            pytest.fail("Unexpected network request during Instagram fixture extraction")
+
+        monkeypatch.setattr(InstagramIE, "_real_initialize", lambda self: None)
+        monkeypatch.setattr(InstagramIE, "_real_extract", extract)
+        return _video(fetch, f"https://www.instagram.com/{path}/Example/", collection)
+
+    images = run({"pk": 21, "media_type": 8, "carousel_media": [first, last]})
+    assert [item.kind for item in images] == [Kind.IMAGE, Kind.IMAGE]
+    mixed = run({"pk": 22, "media_type": 8, "carousel_media": [first, clip, last]})
+    assert [item.kind for item in mixed] == [Kind.IMAGE, Kind.VIDEO, Kind.IMAGE]
+    assert len({item.id for item in mixed}) == 3
+    assert [item.candidates[0].url for item in mixed] == [
+        cdn + "first.jpg?stp=e35",
+        cdn + "clip.mp4",
+        cdn + "last.jpg?stp=e35",
+    ]
+    assert len(mixed[0].candidates) == 1
+    still = run(first)[0].candidates[0]
+    assert (still.width, still.height) == (1080, 1350)
+    assert run(clip)[0].kind is Kind.VIDEO
+    assert run(clip, "reel", False)[0].candidates[0].url == cdn + "clip.mp4"
+    with pytest.raises(DropError, match="downloads are disabled"):
+        run({"pk": 22, "carousel_media": [first, clip | {"downloadable": False}]})
+
+
+def test_pinterest_extractor_preserves_original_formats_and_pin_item_order():
+    source = "https://www.pinterest.com/pin/123/sent/?invite_code=fixture"
+    image = "https://i.pinimg.com/originals/"
+    manifest = "https://v1.pinimg.com/videos/fixture.m3u8"
+
+    def extract(metadata):
+        def fetch(url, method, headers, body):
+            assert method == "GET" and body is None
+            parsed = urlsplit(url)
+            assert parsed.path == "/resource/PinResource/get/"
+            assert json.loads(parse_qs(parsed.query)["data"][0])["options"]["id"] == "123"
+            scoped = anonymous_endpoint_headers(source, url, method, headers)
+            assert "x-pinterest-pws-handler" in scoped
+            pin = {"id": "123"} | metadata
+            record = {"resource_response": {"status": "success", "data": pin}}
+            return json.dumps(record).encode(), url, {"Content-Type": "application/json"}, 200
+
+        return _gallery(fetch, source, False)
+
+    animated = extract({"images": {"orig": {"url": image + "animation.gif", "width": 960}}})
+    assert animated and animated.items[0].candidates[0].url == image + "animation.gif"
+    assert animated.items[0].candidates[0].width == 960
+    video = extract(
+        {
+            "is_video": True,
+            "images": {"orig": {"url": image + "poster.jpg"}},
+            "videos": {"video_list": {"V_HLSV4": {"url": manifest}}},
+        }
+    )
+    assert video and video.items[0].kind is Kind.VIDEO
+    assert video.items[0].candidates[0].protocol is Protocol.HLS
+    assert video.items[0].candidates[0].url == manifest
+    assert extract({"is_video": True, "images": {"orig": {"url": image + "poster.jpg"}}}) is None
+    carousel = extract(
+        {
+            "images": {"orig": {"url": image + "cover.jpg"}},
+            "carousel_data": {
+                "carousel_slots": [
+                    {
+                        "id": key,
+                        "images": {"736x": {"url": f"https://i.pinimg.com/736x/{key}.jpg"}},
+                    }
+                    for key in ("second", "first", "second")
+                ]
+            },
+        }
+    )
+    assert carousel and carousel.collection
+    assert [item.candidates[0].url for item in carousel.items] == [
+        image + "second.jpg",
+        image + "first.jpg",
+        image + "second.jpg",
+    ]
+    with pytest.raises(DropError, match="ineligible for download"):
+        extract(
+            {
+                "is_eligible_for_video_download": False,
+                "videos": {"video_list": {"V_HLSV4": {"url": manifest}}},
+            }
+        )
 
 
 def test_extractor_diagnostics_keep_the_cause_and_redact_credentials():

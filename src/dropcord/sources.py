@@ -19,6 +19,21 @@ def host_of(url: str) -> str:
     return (urlsplit(url).hostname or "").rstrip(".").lower()
 
 
+def instagram_post(url: str) -> bool:
+    return under(host_of(url), "instagram.com") and bool(
+        re.fullmatch(r"/(?:[^/]+/)?p/[A-Za-z0-9_-]+/?", urlsplit(url).path)
+    )
+
+
+def pinterest_pin_id(url: str) -> str | None:
+    if under(host_of(url), "pinterest.com"):
+        # A Pinterest share link can land on the pin's public /sent/ page.
+        pin = re.fullmatch(r"/pin/(?:[^/]+--)?(\d{1,24})(?:/sent)?/?", urlsplit(url).path)
+        if pin:
+            return pin[1]
+    return None
+
+
 def form(url: str) -> tuple[bool, bool]:
     """Return whether the URL scopes a single video or an explicit collection."""
     host = host_of(url)
