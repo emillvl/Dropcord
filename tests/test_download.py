@@ -1,6 +1,8 @@
 import asyncio
+import io
 import sys
 from contextlib import contextmanager
+from types import SimpleNamespace
 
 import pytest
 from conftest import PEERTUBE_ID
@@ -8,10 +10,11 @@ from conftest import PEERTUBE_ID
 from dropcord import app, router, storage, transfer
 from dropcord.cli import parse
 from dropcord.errors import DropError, Exit
-from dropcord.media import tool
-from dropcord.model import Kind, Resolution
+from dropcord.media import Media, tool
+from dropcord.model import Candidate, Item, Kind, Resolution
 from dropcord.network import AddressPolicy, Http
 from dropcord.streams import dash, hls
+from dropcord.terminal import DownloadProgress
 
 
 class FakeClipboard:
@@ -302,6 +305,48 @@ def test_video_copy_reports_error_without_changing_clipboard_or_saving(
     assert not clipboard.writes
     assert not out.exists()
     assert not list((root / "cache/clipboard").iterdir())
+
+
+def test_download_progress_finishes_before_processing_uses_the_terminal(monkeypatch, tmp_path):
+    class Transfer:
+        def __init__(self, _http, path, progress=None):
+            self.path = path
+            self.progress = progress
+
+        async def fetch(self, *_):
+            if self.progress:
+                self.progress(100, 100)
+            return self.path
+
+    async def validate(_path, kind):
+        return Media(kind, "mkv", audio_codec="aac")
+
+    async def mux(_video, _audio, output):
+        return output
+
+    terminal = io.StringIO()
+    option = Candidate(
+        "https://fixture.example/video.mp4",
+        Kind.VIDEO,
+        audio_url="https://fixture.example/audio.m4a",
+    )
+    with monkeypatch.context() as patch:
+        patch.delenv("DROPCORD_DIAGNOSTICS", raising=False)
+        patch.setattr(sys, "stdout", terminal)
+        patch.setattr(app, "Transfer", Transfer)
+        patch.setattr(app, "validate", validate)
+        patch.setattr(app, "mux", mux)
+        asyncio.run(
+            app._prepare(
+                None,
+                Item("1", [option], Kind.VIDEO),
+                SimpleNamespace(directory=tmp_path),
+                None,
+                DownloadProgress(terminal),
+            )
+        )
+    lines = [row.strip() for row in terminal.getvalue().splitlines() if row.strip()]
+    assert lines == ["Downloading 100%", "Combining video and audio..."]
 
 
 def test_dynamic_page(invoke, server):

@@ -16,5 +16,7 @@ def bundled_path(component: str, name: str) -> Path:
 def require_component(component: str, name: str) -> Path:
     path = bundled_path(component, name)
     if not path.is_file():
-        raise DropError(Exit.DEPENDENCY, f"The bundled {name} component is missing.")
+        raise DropError(
+            Exit.DEPENDENCY, f"The package is missing {name}. Re-extract the full Windows package."
+        )
     return path

@@ -1,1 +1,1 @@
-"""Dropcord's explicit-input CLI and media delivery engine."""
+"""Dropcord's Windows media downloader."""

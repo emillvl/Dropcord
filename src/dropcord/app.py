@@ -17,9 +17,10 @@ from .errors import DropError, Exit
 from .media import Media, validate
 from .model import Candidate, Item, Kind, Protocol, Resolution, text
 from .network import Http
-from .router import Discovery, Router, trace
+from .router import Discovery, Router
 from .storage import os_error, output_directory, safe_name, save, supplied_name
 from .streams import assemble, fetch_hls_audio, mux
+from .terminal import Color, DownloadProgress, line, trace
 from .transfer import Seed, Transfer
 from .windows import known_folder, media_folder
 
@@ -55,24 +56,29 @@ def run_at(command: Command, root: Path, *, fixture=None) -> int:
     try:
         if command.mode is Mode.CLEAN:
             result = Cache(root).sweep(Clipboard(), full=True)
-            print(f"Reclaimed {result.files} files ({result.bytes:,} bytes).")
+            files = "file" if result.files == 1 else "files"
+            size = "byte" if result.bytes == 1 else "bytes"
+            line(f"Removed {result.files} cached {files} ({result.bytes:,} {size}).", Color.SUCCESS)
             if result.deferred:
-                print(
-                    "Some files were deferred because their references or ownership could not be confirmed."
+                line(
+                    "Warning: Some cache files could not be checked or removed.",
+                    Color.WARNING,
+                    file=sys.stderr,
                 )
             return 0
         if command.directory is not None:
             output_directory(command.directory, root)
         return asyncio.run(_run(command, root, fixture=fixture))
     except TimeoutError as error:
-        raise DropError(Exit.NETWORK, "The job exceeded its overall time limit.") from error
+        raise DropError(
+            Exit.NETWORK, "Dropcord reached its time limit for this request."
+        ) from error
     except sqlite3.Error as error:
-        raise DropError(Exit.STORAGE, "The managed storage registry was unavailable.") from error
+        raise DropError(Exit.STORAGE, "Dropcord couldn't access its cache database.") from error
 
 
 async def _run(command: Command, root: Path, *, fixture=None) -> int:
-    print("Resolving media...", flush=True)
-    trace("accepted one explicit URL argument")
+    line("Finding media...")
     timeout = _number_setting("DROPCORD_HTTP_TIMEOUT", 15, 1, 120)
     job_timeout = _number_setting("DROPCORD_JOB_TIMEOUT", 1800, 5, 12 * 3600)
     async with (
@@ -117,18 +123,8 @@ async def _run(command: Command, root: Path, *, fixture=None) -> int:
                     and refresh == 0
                 ):
                     raise last or router.error()
-                trace("refreshing a stale or unavailable candidate once")
-    raise DropError(Exit.INTERNAL, "The media job did not finish.")
-
-
-def _progress(received: int, expected: int | None) -> None:
-    if sys.stderr.isatty():
-        value = (
-            f"{min(received * 100 // expected, 100)}%"
-            if expected
-            else f"{received / 1048576:.1f} MiB"
-        )
-        print(f"\rDownloading: {value:<16}", file=sys.stderr, end="", flush=True)
+                trace("Looking up a fresh media link.")
+    raise DropError(Exit.INTERNAL, "Dropcord couldn't finish the media request.")
 
 
 async def _deliver(
@@ -139,29 +135,25 @@ async def _deliver(
         raise DropError(Exit.CLIPBOARD, _VIDEO_COPY_ERROR)
     semaphore = asyncio.Semaphore(3)
     stop = asyncio.Event()
+    progress = DownloadProgress(sys.stderr) if len(items) == 1 and sys.stderr.isatty() else None
     job.state("DOWNLOADING")
 
     async def prepare(item: Item, seed: Seed | None) -> Prepared | DropError:
         async with semaphore:
             if stop.is_set():
-                return DropError(Exit.NO_MEDIA, "Skipped after a source restriction or rate limit.")
+                return DropError(
+                    Exit.NO_MEDIA, "Skipped after an access restriction or rate limit."
+                )
             try:
-                return await _prepare(http, item, job, seed, len(items) == 1)
+                return await _prepare(http, item, job, seed, progress)
             except DropError as error:
                 if error.stops_discovery:
                     stop.set()
                 return error
 
-    try:
-        results = await asyncio.gather(
-            *(
-                prepare(item, choice.seed if index == 0 else None)
-                for index, item in enumerate(items)
-            )
-        )
-    finally:
-        if sys.stderr.isatty() and len(items) == 1:
-            print("\r" + " " * 32 + "\r", end="", file=sys.stderr)
+    results = await asyncio.gather(
+        *(prepare(item, choice.seed if index == 0 else None) for index, item in enumerate(items))
+    )
     job.state("VALIDATING")
     valid = [result for result in results if isinstance(result, Prepared)]
     failures = [result for result in results if isinstance(result, DropError)]
@@ -177,12 +169,10 @@ async def _deliver(
             _report_failures(results)
             raise next(
                 (error for error in failures if error.stops_discovery),
-                DropError(
-                    Exit.PARTIAL, "The collection could not be prepared for clipboard delivery."
-                ),
+                DropError(Exit.PARTIAL, "Couldn't copy the collection because some files failed."),
             )
         if clipboard is None:
-            raise DropError(Exit.CLIPBOARD, "The native clipboard requires Windows.")
+            raise DropError(Exit.CLIPBOARD, "Copying files to the clipboard requires Windows.")
         bitmap = (
             await asyncio.to_thread(dibv5, valid[0].file)
             if len(valid) == 1 and valid[0].media.kind is Kind.IMAGE
@@ -190,9 +180,14 @@ async def _deliver(
         )
         paths = job.pin([(item.file, item.name, item.media.kind) for item in valid])
         native = clipboard.publish(paths, bitmap)
-        print(f"Copied {len(paths)} {'file' if len(paths) == 1 else 'files'} to clipboard.")
+        files = "file" if len(paths) == 1 else "files"
+        line(f"Copied {len(paths)} {files} to the clipboard.", Color.SUCCESS)
         if bitmap and not native:
-            print("The original file is available for pasting.")
+            line(
+                "Warning: Windows couldn't copy the image format. You can paste the original file.",
+                Color.WARNING,
+                file=sys.stderr,
+            )
         return 0
 
     saved = 0
@@ -210,9 +205,11 @@ async def _deliver(
             results[index - 1] = error
         else:
             saved += 1
-            print(f"Saved: {actual}")
+            line(f"Saved: {actual}", Color.SUCCESS)
             _credit(result.candidate)
     if saved < len(items):
+        if saved:
+            line(f"Warning: Saved {saved} of {len(items)} files.", Color.WARNING, file=sys.stderr)
         _report_failures(results)
         return (
             Exit.PARTIAL
@@ -225,21 +222,27 @@ async def _deliver(
 def _report_failures(results) -> None:
     for index, result in enumerate(results, 1):
         if isinstance(result, DropError):
-            print(f"Error: item {index}: {result}", file=sys.stderr)
+            line(f"Error: Item {index}. {result}", Color.ERROR, file=sys.stderr)
 
 
-async def _prepare(http: Http, item: Item, job: Job, seed: Seed | None, progress: bool) -> Prepared:
-    error = DropError(Exit.NO_MEDIA, "No usable representation was available for this item.")
+async def _prepare(
+    http: Http, item: Item, job: Job, seed: Seed | None, progress: DownloadProgress | None
+) -> Prepared:
+    error = DropError(Exit.NO_MEDIA, "No usable format was available for this item.")
     for number, option in enumerate(item.ranked(), 1):
-        trace(f"selected representation {number}, type {option.kind}, protocol {option.protocol}")
+        trace(f"Trying format {number} ({option.kind}, {option.protocol}).")
         try:
             if option.expires and time.time() >= option.expires:
-                raise DropError(Exit.EXPIRED, "The selected media reference has expired.")
+                raise DropError(Exit.EXPIRED, "The selected media link has expired.")
             path = job.directory / uuid4().hex
             if option.protocol is Protocol.FILE:
-                file = await Transfer(
-                    http, path.with_suffix(".part"), _progress if progress else None
-                ).fetch(option.url, seed)
+                try:
+                    file = await Transfer(
+                        http, path.with_suffix(".part"), progress.update if progress else None
+                    ).fetch(option.url, seed)
+                finally:
+                    if progress is not None:
+                        progress.finish()
                 seed = None
                 if option.audio_url:
                     audio_path = path.with_suffix(".audio")
@@ -249,10 +252,10 @@ async def _prepare(http: Http, item: Item, job: Job, seed: Seed | None, progress
                         audio = await Transfer(http, audio_path).fetch(option.audio_url)
                     await validate(file, Kind.VIDEO)
                     await validate(audio, Kind.AUDIO)
-                    print("Combining the original video and audio streams.")
+                    line("Combining video and audio...")
                     file = await mux(file, audio, path.with_suffix(".mkv"))
             else:
-                print("Assembling the original media streams.")
+                line("Assembling the stream...")
                 try:
                     file = await assemble(http, option, path)
                 except ExceptionGroup as group:
@@ -267,7 +270,7 @@ async def _prepare(http: Http, item: Item, job: Job, seed: Seed | None, progress
                     if filesystem:
                         raise os_error(filesystem, Exit.STORAGE) from group
                     raise
-            trace("transfer completed, validating the media")
+            trace("Download complete. Checking the file.")
             expected = item.kind if item.kind is not Kind.UNKNOWN else Kind.UNKNOWN
             media = await validate(file, expected)
             if (
@@ -276,20 +279,20 @@ async def _prepare(http: Http, item: Item, job: Job, seed: Seed | None, progress
                 and not media.audio_codec
             ):
                 raise DropError(
-                    Exit.INVALID_MEDIA, "The video is missing its advertised audio stream."
+                    Exit.INVALID_MEDIA, "The video is missing the audio track listed by the source."
                 )
-            trace(f"validated {media.kind} in {media.extension}")
+            trace(f"Verified {media.kind} file ({media.extension}).")
             return Prepared(file, media, option)
         except DropError as failure:
             if failure.stops_discovery:
                 raise
             error = failure
-            trace(f"representation failed, code {error.code}")
+            trace(f"Format failed (exit {error.code}). {error}")
         except (OSError, httpx.TransportError) as failure:
             error = (
                 os_error(failure, Exit.STORAGE)
                 if isinstance(failure, OSError)
-                else DropError(Exit.NETWORK, "The media transfer was interrupted.")
+                else DropError(Exit.NETWORK, "The download was interrupted.")
             )
             if error.stops_discovery:
                 raise error from failure
@@ -299,16 +302,19 @@ async def _prepare(http: Http, item: Item, job: Job, seed: Seed | None, progress
 def _credit(option: Candidate) -> None:
     labels = [label for label in (text(option.credit), text(option.license)) if label]
     if labels:
-        print(" | ".join(labels))
+        line(" | ".join(labels))
 
 
 def describe(result: Resolution) -> None:
-    print(f"Source: {result.source}")
+    line(f"Found via {result.source}")
     for index, item in enumerate(result.items, 1):
-        if result.collection:
-            print(f"Item {index}")
+        if result.collection and len(result.items) > 1:
+            line(f"Item {index} of {len(result.items)}")
         for option in item.ranked():
-            words = [option.kind.value, option.container.upper() or option.protocol.value.upper()]
+            words = [
+                option.kind.value.capitalize(),
+                option.container.upper() or option.protocol.value.upper(),
+            ]
             if option.width or option.height:
                 words.append(f"{option.width or '?'}×{option.height or '?'}")
             if option.fps is not None:
@@ -319,5 +325,5 @@ def describe(result: Resolution) -> None:
                 words.append(f"{option.size:,} bytes")
             words.extend(text(codec) for codec in (option.video_codec, option.audio_codec) if codec)
             title = text(option.name)
-            print("  " + " | ".join(words + ([title] if title else [])))
+            line("  " + " | ".join(words + ([title] if title else [])))
             _credit(option)

@@ -88,7 +88,7 @@ def _download_disabled(entry: dict) -> bool:
 def _check_instagram_product(product: dict) -> None:
     clips = product.get("clips_metadata")
     if _download_disabled(product) or isinstance(clips, dict) and _download_disabled(clips):
-        raise DropError(Exit.RESTRICTED, "The source reports that downloads are disabled.")
+        raise DropError(Exit.RESTRICTED, "Instagram says downloads are disabled for this media.")
 
 
 async def _metadata(
@@ -101,17 +101,17 @@ async def _metadata(
     source: str = "",
 ):
     if http.requests >= 24:
-        raise DropError(Exit.NO_MEDIA, "The extractor exhausted its metadata request budget.")
+        raise DropError(Exit.NO_MEDIA, "The lookup reached Dropcord's request limit.")
     content = body.encode("utf-8") if isinstance(body, str) else body
     endpoint_headers = anonymous_endpoint_headers(source, url, method, headers or {}, content)
     if method not in {"HEAD", "GET"} and (method != "POST" or not endpoint_headers):
         raise DropError(
-            Exit.NO_MEDIA, "The extractor requested a POST outside the supported anonymous lookups."
+            Exit.NO_MEDIA,
+            "The extractor requested an API call outside the supported anonymous lookups.",
         )
     path = urlsplit(url).path
     if method == "POST" and content and path == "/youtubei/v1/player":
-        # State the requested video to the player API without declaring that
-        # anyone accepted age or content gates on the user's behalf.
+        # Drop age and content acknowledgments from the anonymous player request.
         payload = json.loads(content)
         for key in ("racyCheckOk", "contentCheckOk", "serviceIntegrityDimensions"):
             payload.pop(key, None)
@@ -122,8 +122,7 @@ async def _metadata(
         and origin(url) == http.guest.origin
         and path == "/api/v1/web/get_ruling_for_content/"
     ):
-        # These are public request headers supplied by yt-dlp's anonymous
-        # lookup. An account claim, token, or ambient Cookie is never passed.
+        # Keep yt-dlp's public headers scoped to this Instagram guest lookup.
         allowed = allowed | {"x-asbd-id", "x-ig-app-id"}
     selected = {key: val for key, val in (headers or {}).items() if key.casefold() in allowed}
     if allowed != _PUBLIC_HEADERS:
@@ -148,7 +147,7 @@ async def _metadata(
             ("audio/", "video/", "image/")
         ) and "mpegurl" not in media_type(response):
             raise DropError(
-                Exit.NO_MEDIA, "The extractor tried to read a media payload during discovery."
+                Exit.NO_MEDIA, "The extractor requested the media file during the details lookup."
             )
         prefix = b""
         data = b""
@@ -157,7 +156,8 @@ async def _metadata(
             prefix = await anext(stream, b"")
             if signature(prefix):
                 raise DropError(
-                    Exit.NO_MEDIA, "The extractor tried to read a media payload during discovery."
+                    Exit.NO_MEDIA,
+                    "The extractor requested the media file during the details lookup.",
                 )
             data = await read_small(response, METADATA, prefix=prefix, stream=stream)
             if media_type(response) in {"text/html", "application/xhtml+xml"}:
@@ -187,8 +187,7 @@ def _video(fetch, url: str, collection: bool):
 
         def process_ie_result(self, ie_result, download=True, extra_info=None):
             if photos_allowed and ie_result.get("_dropcord_photo") is True:
-                # The public post already identifies an image. The video's
-                # format selector cannot process an image-only entry.
+                # Skip yt-dlp's video format selection for identified photos.
                 return ie_result
             return super().process_ie_result(ie_result, download, extra_info)
 
@@ -238,7 +237,7 @@ def _video(fetch, url: str, collection: bool):
                         if not photos:
                             raise DropError(
                                 Exit.NO_MEDIA,
-                                "Instagram did not publish an image rendition for the post item.",
+                                "Instagram didn't list an image file for this post item.",
                             )
                         result.update(_dropcord_photo=True, formats=photos)
                     return result
@@ -251,11 +250,18 @@ def _video(fetch, url: str, collection: bool):
             if isinstance(detail, ExtractorError) and detail.expected:
                 reason = detail.orig_msg.casefold()
                 if "sign in to confirm you" in reason and "not a bot" in reason:
-                    raise BotVerificationRequired(redacted_exception(error)) from None
+                    raise BotVerificationRequired(detail=redacted_exception(error)) from None
                 if isinstance(detail, GeoRestrictedError) or reason.startswith(
                     "this video is drm protected"
                 ):
-                    raise DropError(Exit.RESTRICTED, redacted_exception(error)) from None
+                    message = (
+                        "The site restricts this video by region."
+                        if isinstance(detail, GeoRestrictedError)
+                        else "This video is copy-protected."
+                    )
+                    raise DropError(
+                        Exit.RESTRICTED, message, detail=redacted_exception(error)
+                    ) from None
                 if reason.startswith(
                     (
                         "login required",
@@ -264,18 +270,24 @@ def _video(fetch, url: str, collection: bool):
                         "the web client only works when logged-in",
                     )
                 ):
-                    raise AuthenticationRequired(origin(url), redacted_exception(error)) from None
+                    raise AuthenticationRequired(
+                        origin(url),
+                        "The site requires sign-in for this media.",
+                        detail=redacted_exception(error),
+                    ) from None
             raise
     if not isinstance(root, dict):
         return []
     if root.get("availability") == "needs_auth":
-        raise AuthenticationRequired(origin(url), "The extractor reports that sign-in is required.")
+        raise AuthenticationRequired(origin(url), "The site requires sign-in for this media.")
     if (
         root.get("availability") in {"private", "premium_only", "subscriber_only"}
         or root.get("has_drm") is True
         or _download_disabled(root)
     ):
-        raise DropError(Exit.RESTRICTED, "The extractor reported restricted media.")
+        raise DropError(
+            Exit.RESTRICTED, "The source restricts access to or download of this media."
+        )
     if root.get("is_live"):
         return []
     if root.get("_type") == "playlist":
@@ -295,7 +307,7 @@ def _video(fetch, url: str, collection: bool):
         options = []
         if entry.get("has_drm") or _download_disabled(entry):
             raise DropError(
-                Exit.RESTRICTED, "The extractor reported protected or download-disabled media."
+                Exit.RESTRICTED, "This item is protected or the source has disabled downloads."
             )
         formats = entry.get("formats") or [entry]
         formats = [
@@ -401,8 +413,7 @@ def _instagram_photo_formats(product: dict) -> list[dict]:
         ):
             continue
 
-        # Crop presets belong to previews. Fit presets specify a bounding box,
-        # and the URL with no resize preset can use the declared original size.
+        # Skip preview crops. Fit presets cap the declared original size.
         resize = re.search(r"(?:^|_)([ps])([1-9]\d{0,4})x([1-9]\d{0,4})(?:_|$)", transform)
         if resize and resize[1] == "p":
             continue
@@ -495,7 +506,9 @@ def _gallery(fetch, url: str, collection: bool) -> Resolution | None:
             ):
                 continue
             if meta.get("private") is True or _download_disabled(meta):
-                raise DropError(Exit.RESTRICTED, "The extractor reported restricted media.")
+                raise DropError(
+                    Exit.RESTRICTED, "The source restricts access to or download of this media."
+                )
             if message == Message.Queue:
                 if reddit_post and value == meta.get("url") and not meta.get("comment"):
                     external = resource_url(url, value)
@@ -553,11 +566,15 @@ def _gallery(fetch, url: str, collection: bool) -> Resolution | None:
                 if meta.get(permission) is False:
                     raise DropError(
                         Exit.RESTRICTED,
-                        "Pinterest reports that this media is ineligible for download.",
+                        "Pinterest says this media is ineligible for download.",
                     )
             items.append(Item(str(len(items) + 1), [entry], entry.kind))
     except (exception.AuthRequired, exception.AuthenticationError) as error:
-        raise AuthenticationRequired(origin(url), redacted_exception(error)) from None
+        raise AuthenticationRequired(
+            origin(url),
+            "The site requires sign-in for this media.",
+            detail=redacted_exception(error),
+        ) from None
     finally:
         if instance.session:
             instance.session.cookies.clear()
@@ -591,12 +608,16 @@ def _worker(pipe: Connection, engine: str, url: str, collection: bool, fixture):
                     if under(parts.hostname or "", "instagram.com") and re.fullmatch(
                         r"/api/v1/media/\d+/info/", parts.path
                     ):
-                        raise DropError(error.code, f"Instagram media metadata: {error}") from error
+                        raise DropError(
+                            error.code, f"Couldn't look up the Instagram post. {error}"
+                        ) from error
                     if (
                         under(parts.hostname or "", "pinterest.com")
                         and parts.path == "/resource/PinResource/get/"
                     ):
-                        raise DropError(error.code, f"Pinterest pin metadata: {error}") from error
+                        raise DropError(
+                            error.code, f"Couldn't look up the Pinterest pin. {error}"
+                        ) from error
                 raise
 
         try:
@@ -606,15 +627,24 @@ def _worker(pipe: Connection, engine: str, url: str, collection: bool, fixture):
             else:
                 result = _gallery(fetch, url, collection)
             pipe.send((result, None))
-        except AuthenticationRequired as error:
-            pipe.send((None, (error.code, str(error), error.origin)))
         except DropError as error:
-            pipe.send((None, (error.code, str(error))))
+            challenge = error.origin if isinstance(error, AuthenticationRequired) else None
+            detail = f"{engine}: {error.detail}" if error.detail else ""
+            pipe.send((None, (error.code, str(error), challenge, detail)))
         except ImportError as error:
-            pipe.send((None, (Exit.DEPENDENCY, f"{engine}: {redacted_exception(error)}")))
+            pipe.send(
+                (
+                    None,
+                    (
+                        Exit.DEPENDENCY,
+                        f"Couldn't load the bundled {engine} extractor.",
+                        None,
+                        redacted_exception(error),
+                    ),
+                )
+            )
         except Exception as error:
-            # An unmatched backend is expected. Preserve genuine extractor
-            # failures through the process boundary without raw request data.
+            # Treat unsupported links as misses. Send other errors back with request data redacted.
             detail = redacted_exception(error)
             if (
                 "unsupported url" in detail.casefold()
@@ -622,7 +652,17 @@ def _worker(pipe: Connection, engine: str, url: str, collection: bool, fixture):
             ):
                 pipe.send((None, None))
             else:
-                pipe.send((None, (Exit.NO_MEDIA, f"{engine}: {detail}")))
+                pipe.send(
+                    (
+                        None,
+                        (
+                            Exit.NO_MEDIA,
+                            f"Couldn't look up media with {engine}.",
+                            None,
+                            detail,
+                        ),
+                    )
+                )
         finally:
             loop.run(http.__aexit__(None, None, None))
 
@@ -637,24 +677,23 @@ async def extract(engine: str, url: str, page: Page, http: Http) -> Resolution |
         try:
             process.start()
         except (OSError, RuntimeError) as error:
-            raise DropError(Exit.DEPENDENCY, f"The {engine} worker could not start.") from error
+            raise DropError(Exit.DEPENDENCY, f"Couldn't start the {engine} extractor.") from error
         sender.close()
         try:
             async with asyncio.timeout(24):
                 while not receiver.poll():
                     if not process.is_alive():
                         raise DropError(
-                            Exit.DEPENDENCY, f"The {engine} worker stopped during discovery."
+                            Exit.DEPENDENCY,
+                            f"The {engine} extractor stopped before finishing the lookup.",
                         )
                     await asyncio.sleep(0.03)
                 result, failure = receiver.recv()
         except TimeoutError as error:
-            raise DropError(
-                Exit.NETWORK, f"{engine} did not finish within its time limit."
-            ) from error
+            raise DropError(Exit.NETWORK, f"The {engine} media lookup timed out.") from error
         except EOFError as error:
             raise DropError(
-                Exit.DEPENDENCY, f"The {engine} worker stopped during discovery."
+                Exit.DEPENDENCY, f"The {engine} extractor stopped before finishing the lookup."
             ) from error
         finally:
             process.join(timeout=0.1)
@@ -664,10 +703,10 @@ async def extract(engine: str, url: str, page: Page, http: Http) -> Resolution |
                 process.join(timeout=2)
             process.close()
     if failure:
-        if len(failure) == 3:
-            _, message, challenge_origin = failure
-            raise AuthenticationRequired(challenge_origin, f"{engine}: {message}")
-        raise DropError(*failure)
+        code, message, challenge_origin, detail = failure
+        if challenge_origin is not None:
+            raise AuthenticationRequired(challenge_origin, message, detail=detail)
+        raise DropError(code, message, detail=detail)
     if result and video_only and (len(result.items) != 1 or result.items[0].kind is not Kind.VIDEO):
         return None
     return result

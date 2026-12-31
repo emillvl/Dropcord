@@ -65,9 +65,7 @@ class Transfer:
             if etag.startswith('"') and etag.endswith('"') and self.expected is not None:
                 self.etag = etag
         else:
-            raise DropError(
-                Exit.INVALID_MEDIA, "The server did not return a complete media response."
-            )
+            raise DropError(Exit.INVALID_MEDIA, "The server didn't send a complete media response.")
 
         source = seed.stream if seed else raw_stream(response)
         if self.expected is not None:
@@ -85,7 +83,7 @@ class Transfer:
                     self.next_check = self.received + 8 * 1024 * 1024
                 if self.expected is not None and self.received + len(block) > self.expected:
                     raise DropError(
-                        Exit.INVALID_MEDIA, "The server sent more bytes than it declared."
+                        Exit.INVALID_MEDIA, "The server sent more data than the stated file size."
                     )
                 destination.write(block)
                 self.received += len(block)
@@ -95,7 +93,7 @@ class Transfer:
             if self.expected is not None and self.expected != self.received:
                 raise httpx.ReadError("The transfer ended early")
             if not self.received:
-                raise DropError(Exit.INVALID_MEDIA, "The media response was empty.")
+                raise DropError(Exit.INVALID_MEDIA, "The server sent an empty media file.")
             destination.flush()
             os.fsync(destination.fileno())
         if self.progress:
@@ -122,11 +120,11 @@ class Transfer:
                 except httpx.TransportError as error:
                     if attempt == 2:
                         raise DropError(
-                            Exit.NETWORK, "The transfer was interrupted before completion."
+                            Exit.NETWORK, "The download ended before the file was complete."
                         ) from error
                     if not self.etag:
                         self.reset()
                     await asyncio.sleep(0.25 * (attempt + 1))
         except OSError as error:
             raise os_error(error, Exit.STORAGE) from error
-        raise DropError(Exit.INTERNAL, "The transfer did not finish.")
+        raise DropError(Exit.INTERNAL, "Dropcord couldn't finish the download.")

@@ -1,4 +1,5 @@
 import io
+import re
 import sys
 from importlib import import_module
 from pathlib import Path
@@ -78,10 +79,21 @@ def test_invalid_commands_stop_before_runtime(args, monkeypatch, capsys):
         parse(args)
 
 
-def test_help_does_not_start_runtime(monkeypatch, capsys):
+@pytest.mark.parametrize("color", [False, True])
+def test_help_does_not_start_runtime(monkeypatch, capsys, color):
     monkeypatch.setitem(sys.modules, "dropcord.app", None)
+    if color:
+        monkeypatch.setattr("dropcord.cli.supports_color", lambda stream: True)
     assert main(["--help"]) == 0
-    assert capsys.readouterr().out.split("Examples", 1)[0].count("\n  drop ") == 6
+    output = capsys.readouterr()
+    assert not output.err
+    assert ("\x1b[1;97mDropcord\x1b[0m" in output.out) is color
+    assert ("\x1b[94m--copy\x1b[0m" in output.out) is color
+    plain = re.sub(r"\x1b\[[0-9;]+m", "", output.out)
+    commands = plain.split("\nCommands\n", 1)[1].split("\nExamples\n", 1)[0]
+    assert sum(form.startswith("  drop ") for form in commands.splitlines()) == 6
+    if not color:
+        assert "\x1b" not in output.out
 
 
 def test_markdown_label_is_not_a_source():

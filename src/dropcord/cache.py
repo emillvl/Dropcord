@@ -90,7 +90,7 @@ class Cache:
             self._initialize()
         except (OSError, sqlite3.Error) as error:
             raise DropError(
-                Exit.STORAGE, "The Dropcord cache or its registry could not be opened."
+                Exit.STORAGE, "Dropcord couldn't open its cache or cache database."
             ) from error
 
     def _legacy_database(self) -> bool:
@@ -114,7 +114,7 @@ class Cache:
                 version = connection.execute("PRAGMA user_version").fetchone()[0]
                 if app_id not in {0, _APP_ID} or version > 1:
                     raise DropError(
-                        Exit.STORAGE, "The cache registry belongs to another Dropcord version."
+                        Exit.STORAGE, "The cache database belongs to a different Dropcord version."
                     )
                 connection.executescript(_SCHEMA)
                 connection.execute(f"PRAGMA application_id = {_APP_ID}")
@@ -125,8 +125,8 @@ class Cache:
                 sqlite3.SQLITE_NOTADB,
             }:
                 raise
-            # Use a new registry without moving a database that another process
-            # may still have open. Unknown backing files are left in place.
+            # Open a new database because another process may still have the old one open.
+            # Keep files whose ownership the new database can't verify.
             if self.database.name == "registry-recovered.sqlite":
                 raise
             self.database = self.database.with_name("registry-recovered.sqlite")
@@ -135,13 +135,13 @@ class Cache:
 
     def check(self, path: Path) -> None:
         if not path.is_relative_to(self.root) or ".." in path.relative_to(self.root).parts:
-            raise DropError(Exit.STORAGE, "A managed path escaped the Dropcord cache.")
+            raise DropError(Exit.STORAGE, "Dropcord blocked a file path outside its cache.")
         for part in (path, *path.parents):
             try:
                 info = part.lstat()
                 if stat.S_ISLNK(info.st_mode) or reparse(info):
                     raise DropError(
-                        Exit.STORAGE, "A managed path contains a link or reparse point."
+                        Exit.STORAGE, "A cache path goes through a link or redirected folder."
                     )
             except FileNotFoundError:
                 pass
@@ -152,21 +152,25 @@ class Cache:
         identities = set()
         for path in active:
             if path.drive.casefold() != self.root.drive.casefold() or str(path).startswith("\\\\"):
-                # A remote or alternate volume spelling might alias managed
-                # storage. Defer rather than probing an unrelated location.
+                # A clipboard path could refer to the same file under another volume name.
                 raise DropError(
-                    Exit.CLIPBOARD, "A clipboard path has an uncertain volume identity."
+                    Exit.CLIPBOARD, "Dropcord couldn't verify the drive for a clipboard file."
                 )
             try:
                 for parent in reversed(path.parents):
                     info = parent.lstat()
                     if stat.S_ISLNK(info.st_mode) or reparse(info):
-                        raise DropError(Exit.CLIPBOARD, "A clipboard path traverses a link.")
+                        raise DropError(
+                            Exit.CLIPBOARD,
+                            "A clipboard path goes through a link or redirected folder.",
+                        )
                 identity = stable_identity(path.lstat())
             except FileNotFoundError:
                 continue
             if not identity:
-                raise DropError(Exit.CLIPBOARD, "Clipboard file identities are unavailable.")
+                raise DropError(
+                    Exit.CLIPBOARD, "Dropcord couldn't verify a clipboard file's identity."
+                )
             identities.add(identity)
         return identities
 

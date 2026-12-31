@@ -18,7 +18,7 @@ _FOLDERS = {
 
 def known_folder(name: str) -> Path:
     if os.name != "nt":
-        raise DropError(Exit.DESTINATION, "Windows Known Folders require Windows.")
+        raise DropError(Exit.DESTINATION, "Choosing a default Windows folder requires Windows.")
     guid = (ctypes.c_ubyte * 16).from_buffer_copy(_FOLDERS[name].bytes_le)
     path = ctypes.c_void_p()
     get = ctypes.WinDLL("shell32").SHGetKnownFolderPath
@@ -35,7 +35,9 @@ def known_folder(name: str) -> Path:
     try:
         # KF_FLAG_DONT_VERIFY also returns the configured path for a missing folder.
         if get(guid, 0x4000, None, ctypes.byref(path)) < 0 or not path:
-            raise DropError(Exit.DESTINATION, f"Windows could not locate the {name} Known Folder.")
+            raise DropError(
+                Exit.DESTINATION, f"Windows couldn't find the configured {name} folder."
+            )
         return Path(ctypes.wstring_at(path))
     finally:
         free(path)

@@ -14,7 +14,10 @@ async def render(http: Http, url: str, previous: Page) -> Page:
     try:
         from playwright.async_api import Error, async_playwright
     except ImportError as error:
-        raise DropError(Exit.DEPENDENCY, "The bundled Playwright driver is missing.") from error
+        raise DropError(
+            Exit.DEPENDENCY,
+            "The package is missing the Playwright browser driver. Re-extract the full Windows package.",
+        ) from error
 
     count = 0
     issued_bytes = 0
@@ -35,8 +38,7 @@ async def render(http: Http, url: str, previous: Page) -> Page:
     ):
         environment.pop(key, None)
     try:
-        # Playwright's driver process reads these before Chromium receives its
-        # own environment. Dropcord runs one browser job per process.
+        # Clear debug and Node overrides before starting the Playwright driver.
         for key in ("NODE_OPTIONS", "NODE_PATH", "PLAYWRIGHT_NODEJS_PATH", "PWDEBUG", "DEBUG"):
             os.environ.pop(key, None)
         async with async_playwright() as playwright:
@@ -118,7 +120,7 @@ async def render(http: Http, url: str, previous: Page) -> Page:
                                 raise terminal_error
                             raise
                         await asyncio.sleep(0.8)
-                        # Limit DOM serialization before it crosses the driver pipe.
+                        # Cap the HTML size before sending it over the driver pipe.
                         html = await page.evaluate(
                             "() => document.documentElement.outerHTML.slice(0, 2000000)"
                         )
@@ -128,15 +130,11 @@ async def render(http: Http, url: str, previous: Page) -> Page:
                         landed, html, video_only=previous.video and not previous.collection
                     )
                     if result.restricted:
-                        raise DropError(
-                            Exit.RESTRICTED, "The rendered page indicates downloads are disabled."
-                        )
+                        raise DropError(Exit.RESTRICTED, "The page says downloads are disabled.")
                     return result
                 finally:
                     await context.close()
             finally:
                 await browser.close()
     except (Error, TimeoutError) as error:
-        raise DropError(
-            Exit.NO_MEDIA, "The dynamic page could not be inspected within the browser budget."
-        ) from error
+        raise DropError(Exit.NO_MEDIA, "The browser couldn't finish checking the page.") from error

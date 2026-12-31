@@ -1,4 +1,4 @@
-"""Keep backend-specific anonymous API context on its intended read endpoint."""
+"""Forward anonymous request headers only to their matching API endpoint."""
 
 import json
 import re

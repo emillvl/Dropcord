@@ -11,7 +11,9 @@ def input_url(value: str) -> str:
     if value.startswith("["):
         wrapper = _MARKDOWN.fullmatch(value)
         if not wrapper:
-            raise DropError(Exit.USAGE, "Expected one complete Markdown link.")
+            raise DropError(
+                Exit.USAGE, "The Markdown link is incomplete or invalid. Paste the URL directly."
+            )
         destination = wrapper[1]
         if destination.startswith("<") and destination.endswith(">"):
             destination = destination[1:-1]
@@ -24,20 +26,20 @@ def input_url(value: str) -> str:
                 elif character == ")":
                     depth -= 1
                     if depth < 0:
-                        raise DropError(Exit.USAGE, "Unbalanced parentheses in the Markdown link.")
+                        raise DropError(Exit.USAGE, "The Markdown link has unmatched parentheses.")
             if depth:
-                raise DropError(Exit.USAGE, "Unbalanced parentheses in the Markdown link.")
+                raise DropError(Exit.USAGE, "The Markdown link has unmatched parentheses.")
         value = _ESCAPE.sub(r"\1", destination)
     return validate_url(value)
 
 
 def validate_url(value: str) -> str:
-    if (
-        not value
-        or len(value) > 32760
-        or any(c.isspace() or ord(c) < 32 or ord(c) == 127 or c in '\\<>"' for c in value)
-    ):
-        raise DropError(Exit.USAGE, "Expected an absolute HTTP or HTTPS URL without whitespace.")
+    if not value:
+        raise DropError(Exit.USAGE, "Enter a complete HTTP or HTTPS URL.")
+    if len(value) > 32760:
+        raise DropError(Exit.USAGE, "The URL is too long.")
+    if any(c.isspace() or ord(c) < 32 or ord(c) == 127 or c in '\\<>"' for c in value):
+        raise DropError(Exit.USAGE, "The URL contains spaces or invalid characters.")
     try:
         parsed = urlsplit(value)
         port = parsed.port
@@ -52,7 +54,7 @@ def validate_url(value: str) -> str:
         parsed.hostname.encode("idna")
     except ValueError as error:
         raise DropError(
-            Exit.USAGE, "Expected an absolute HTTP or HTTPS URL without credentials."
+            Exit.USAGE, "Enter a valid HTTP or HTTPS URL without a username or password."
         ) from error
     return value
 
@@ -61,7 +63,7 @@ def resource_url(base: str, value: object) -> str | None:
     if not isinstance(value, str) or not value or len(value) > 32760:
         return None
     try:
-        # Keep absolute resource references intact, including signed queries.
+        # Keep signed queries intact on absolute links.
         return validate_url(value if urlsplit(value).scheme else urljoin(base, value))
     except (DropError, ValueError):
         return None

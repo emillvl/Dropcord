@@ -210,7 +210,7 @@ def _image(path: Path) -> Media:
         Image.DecompressionBombWarning,
         Image.DecompressionBombError,
     ) as error:
-        raise DropError(Exit.INVALID_MEDIA, "The image could not be decoded completely.") from error
+        raise DropError(Exit.INVALID_MEDIA, "Dropcord couldn't read the complete image.") from error
 
 
 async def tool(name: str, *args: str, timeout: float = 45, cwd: Path | None = None) -> bytes:
@@ -232,12 +232,15 @@ async def tool(name: str, *args: str, timeout: float = 45, cwd: Path | None = No
             while block := await stdout.read(65536):
                 output.extend(block)
                 if len(output) > 2 * 1024 * 1024:
-                    raise DropError(Exit.PROCESSING, f"{name} returned excessive output.")
+                    raise DropError(
+                        Exit.PROCESSING,
+                        f"{name} returned more diagnostic data than Dropcord can read.",
+                    )
             if await process.wait():
-                raise DropError(Exit.PROCESSING, f"{name} could not process the media.")
+                raise DropError(Exit.PROCESSING, f"{name} couldn't process the media.")
             return bytes(output)
     except TimeoutError as error:
-        raise DropError(Exit.PROCESSING, f"{name} did not finish within its time limit.") from error
+        raise DropError(Exit.PROCESSING, f"{name} timed out while processing the media.") from error
     finally:
         if process.returncode is None:
             try:
@@ -251,7 +254,7 @@ async def validate(path: Path, expected: Kind = Kind.UNKNOWN) -> Media:
     with path.open("rb") as file:
         guess = signature(file.read(8192))
     if not guess:
-        raise DropError(Exit.INVALID_MEDIA, "The response did not contain a supported media file.")
+        raise DropError(Exit.INVALID_MEDIA, "The response didn't contain a supported media file.")
     if guess.kind in {Kind.IMAGE, Kind.ANIMATION} and guess.extension != "heic":
         result = await asyncio.to_thread(_image, path)
     else:
@@ -264,7 +267,7 @@ async def validate(path: Path, expected: Kind = Kind.UNKNOWN) -> Media:
     ):
         raise DropError(
             Exit.INVALID_MEDIA,
-            f"The selected item requires {expected} media. The file contained {result.kind}.",
+            f"Expected {expected} media. The server sent {result.kind} media.",
         )
     return result
 
@@ -300,7 +303,7 @@ async def _inspect_av(path: Path, guess: Media) -> Media:
             raise ValueError("no streams")
         if guess.kind is Kind.IMAGE and not video:
             raise ValueError("no image")
-        # Decode a bounded prefix, including the primary video and any audio.
+        # Decode a short sample of the primary video and audio.
         await tool(
             "ffmpeg",
             "-nostdin",
@@ -325,7 +328,8 @@ async def _inspect_av(path: Path, guess: Media) -> Media:
         if isinstance(error, DropError) and error.code is Exit.DEPENDENCY:
             raise
         raise DropError(
-            Exit.INVALID_MEDIA, "The media container or its primary streams could not be decoded."
+            Exit.INVALID_MEDIA,
+            "Dropcord couldn't read the file format or its main audio and video tracks.",
         ) from error
     kind = guess.kind if guess.kind is Kind.IMAGE else Kind.VIDEO if video else Kind.AUDIO
     extension = guess.extension

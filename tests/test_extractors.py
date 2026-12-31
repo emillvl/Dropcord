@@ -203,10 +203,12 @@ def test_extractor_login_and_bot_check_are_distinct(monkeypatch, reason, failure
 
     monkeypatch.setattr("yt_dlp.YoutubeDL", FixtureDownloader)
 
-    with pytest.raises(failure, match=reason) as outcome:
+    with pytest.raises(failure) as outcome:
         _video(None, "https://fixture.example/video", False)
     assert type(outcome.value) is failure
     assert outcome.value.code is Exit.RESTRICTED
+    assert reason in outcome.value.detail
+    assert reason not in str(outcome.value)
 
 
 def test_guest_cookie_is_fresh_origin_scoped_and_discarded():

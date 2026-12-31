@@ -144,7 +144,7 @@ def _literal_true(value: object) -> bool:
 
 
 def _srcset(value: str):
-    # Commas in URLs are legal. Parse the URL token through whitespace first.
+    # Read the full URL token before treating commas as srcset separators.
     rest = value[:12000]
     for _ in range(24):
         rest = rest.lstrip(" ,\t\r\n")
@@ -263,8 +263,7 @@ def inspect_html(url: str, html: str | bytes, *, video_only: bool = False) -> Pa
             )
             if option and not _INCIDENTAL.search(urlsplit(option.url).path):
                 page.permitted = True
-                # An opaque link remains eligible for byte validation. A known poster
-                # can never stand in for a Reel or other single video.
+                # Check ambiguous links for video. Skip known poster images on single-video pages.
                 if page.video and not page.collection and option.kind is Kind.UNKNOWN:
                     option = replace(option, kind=Kind.VIDEO)
                 add(key, option)

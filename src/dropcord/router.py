@@ -1,5 +1,3 @@
-import os
-import sys
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, replace
 from urllib.parse import urlsplit
@@ -26,13 +24,9 @@ from .network import (
 from .sources import NATIVE, extractable_post, form, instagram_post, pinterest_pin_id
 from .storage import supplied_name
 from .streams import manifest_options, manifest_type
+from .terminal import trace
 from .transfer import Seed
 from .urls import origin
-
-
-def trace(message: str) -> None:
-    if os.environ.get("DROPCORD_DIAGNOSTICS") == "1":
-        print(f"Diagnostic: {message}", file=sys.stderr)
 
 
 @dataclass(slots=True)
@@ -50,7 +44,7 @@ class Router:
         self.failures: list[DropError] = []
 
     def reject(self, error: DropError) -> None:
-        trace(f"discovery result {error.code}: {redacted_exception(error)}")
+        trace(f"Lookup failed (exit {error.code}). {error.detail or redacted_exception(error)}")
         if error.stops_discovery:
             raise error
         self.failures.append(error)
@@ -69,7 +63,7 @@ class Router:
         for error in self.failures:
             if error.code is Exit.NO_MEDIA:
                 return error
-        return DropError(Exit.NO_MEDIA, "No supported downloadable primary media was found.")
+        return DropError(Exit.NO_MEDIA, "No supported download found for this link.")
 
     async def resolve(
         self, original: str, url: str | None = None, depth: int = 0
@@ -93,11 +87,10 @@ class Router:
         except DropError as error:
             self.reject(error)
         except httpx.TransportError:
-            self.reject(DropError(Exit.NETWORK, "The resource probe was interrupted."))
+            self.reject(DropError(Exit.NETWORK, "The connection closed while checking the link."))
 
-        trace("classified page or unresolved resource")
         if page.restricted:
-            raise DropError(Exit.RESTRICTED, "The page indicates downloads are disabled.")
+            raise DropError(Exit.RESTRICTED, "The page says downloads are disabled.")
         for resolve in NATIVE:
             try:
                 found = await resolve(self.http, landed)
@@ -106,7 +99,7 @@ class Router:
                 continue
             if found and found.items:
                 trace(
-                    f"{found.source} returned {sum(len(item.candidates) for item in found.items)} candidates"
+                    f"{found.source} found {sum(len(item.candidates) for item in found.items)} media options."
                 )
                 yield Discovery(replace(found, original=original))
 
@@ -118,7 +111,7 @@ class Router:
                 else ("gallery-dl", "yt-dlp")
             )
             for engine in engines:
-                trace(f"checking {engine} metadata")
+                trace(f"Looking for media with {engine}.")
                 try:
                     found = await extract(engine, landed, page, self.http)
                 except DropError as error:
@@ -130,29 +123,30 @@ class Router:
                     and (not page.collection or len(found.items) >= len(page.items))
                 ):
                     trace(
-                        f"{engine} returned {sum(len(item.candidates) for item in found.items)} candidates"
+                        f"{engine} found {sum(len(item.candidates) for item in found.items)} media options."
                     )
                     yield Discovery(replace(found, original=original))
                 elif found and found.linked_media:
-                    trace(f"{engine} returned the post's external media link")
+                    trace(f"{engine} found a media link on another site.")
                     async for nested in self.resolve(original, found.linked_media, depth + 1):
                         yield nested
                 else:
-                    trace(f"{engine} returned no candidates")
+                    trace(f"{engine} found no media options.")
 
         if page.ambiguous:
             self.reject(
                 DropError(
                     Exit.NO_MEDIA,
-                    "The page has multiple possible primary items. Supply a link to the intended item or collection.",
+                    "This page has several possible downloads. Use the link to the item or collection you want.",
                 )
             )
         if page.items:
-            trace(f"HTML returned {sum(len(item.candidates) for item in page.items)} candidates")
+            trace(
+                f"The page lists {sum(len(item.candidates) for item in page.items)} media options."
+            )
             yield Discovery(Resolution("Webpage", original, landed, page.items, page.collection))
         for embed in dict.fromkeys(page.embeds[:6]):
-            # The embedded player's page must establish permission. A video
-            # subject is kept video-only even if the embed resolves to an image.
+            # Check permission on the embedded page. Keep video requests scoped to video.
             async for nested in self.resolve(original, embed, depth + 1):
                 if page.video and not any(
                     option.kind is Kind.VIDEO
@@ -162,7 +156,7 @@ class Router:
                     continue
                 yield nested
         if page.dynamic and page.permitted and depth < 2:
-            trace("checking the rendered page")
+            trace("Checking the page in the bundled browser.")
             try:
                 rendered = await render(self.http, landed, page)
             except DropError as error:
@@ -170,7 +164,7 @@ class Router:
             else:
                 if rendered.items:
                     trace(
-                        f"rendered page returned {sum(len(item.candidates) for item in rendered.items)} candidates"
+                        f"The browser found {sum(len(item.candidates) for item in rendered.items)} media options."
                     )
                     yield Discovery(
                         Resolution(
@@ -253,7 +247,7 @@ class Router:
             else landed
         )
         trace(
-            f"HTTP {response.status_code}, classified as {'manifest' if protocol else 'media' if media else 'metadata'}"
+            f"HTTP {response.status_code}. Response type: {'playlist' if protocol else 'media' if media else 'metadata'}."
         )
         if protocol:
             if response.status_code == 206:
@@ -298,8 +292,7 @@ class Router:
                 authorized_by="Explicit file URL",
             )
             seed = None if self.info else Seed(response, prefix, stream)
-            # Final container inspection can distinguish an audio-only MP4/WebM
-            # and static or animated image variants sharing a signature.
+            # Inspect the finished file to distinguish audio-only containers and animations.
             kind = Kind.VIDEO if form(original)[0] else Kind.UNKNOWN
             yield (
                 Discovery(
@@ -325,14 +318,14 @@ class Router:
                 "/i/flow/login",
             }:
                 raise AuthenticationRequired(
-                    origin(landed), "The source redirected to a sign-in page."
+                    origin(landed), "The site redirected this request to its sign-in page."
                 )
             page = inspect_html(landed, body, video_only=form(original)[0] or form(landed)[0])
             yield None, page, landed
         else:
             raise DropError(
                 Exit.NO_MEDIA if self.info else Exit.INVALID_MEDIA,
-                "The response did not identify a supported media file or page.",
+                "The response didn't contain a supported media file or page.",
             )
 
 

@@ -71,7 +71,7 @@ class AddressPolicy(httpcore.AsyncNetworkBackend):
                     not self.permitted(address, host, port) for address in addresses
                 ):
                     raise DropError(
-                        Exit.RESTRICTED, "A request targeted a non-public network address."
+                        Exit.RESTRICTED, "Dropcord blocked a request to a non-public address."
                     )
                 last = None
                 for address in addresses:
@@ -106,8 +106,7 @@ class AddressPolicy(httpcore.AsyncNetworkBackend):
 
 class Transport(httpx.AsyncHTTPTransport):
     def __init__(self, policy: AddressPolicy):
-        # HTTPX 0.28.1's adapter handles exception and streaming conversion.
-        # HTTPcore owns sockets and exposes a configurable backend.
+        # Keep HTTPX's streaming adapter and use a custom HTTPcore socket backend.
         self._pool = httpcore.AsyncConnectionPool(
             ssl_context=ssl.create_default_context(cafile=certifi.where()),
             max_connections=8,
@@ -177,14 +176,16 @@ class Http:
         for _ in range(7):
             try:
                 validate_url(url)
-                # HTTPX preserves raw ASCII path and query escapes when building the request.
+                # Keep the supplied path and query escapes in the HTTP request.
                 wire = httpx.URL(url).copy_with(fragment=None)
             except (DropError, httpx.InvalidURL, ValueError) as error:
                 raise DropError(
-                    Exit.NO_MEDIA, "A media reference used an invalid network URL."
+                    Exit.NO_MEDIA, "The source provided an invalid media link."
                 ) from error
             if wire.username or wire.password or str(wire) in seen:
-                raise DropError(Exit.NETWORK, "Too many redirects or a redirect loop.")
+                raise DropError(
+                    Exit.NETWORK, "The link redirected too many times or returned to itself."
+                )
             seen.add(str(wire))
             current_origin = origin(str(wire))
             if self.fixture and current_origin != self.fixture:
@@ -192,10 +193,14 @@ class Http:
                     Exit.RESTRICTED, "The fixture redirected outside its isolated origin."
                 )
             if urlsplit(url).hostname in {"localhost", "localhost."}:
-                raise DropError(Exit.RESTRICTED, "A request targeted a non-public network address.")
+                raise DropError(
+                    Exit.RESTRICTED, "Dropcord blocked a request to a non-public address."
+                )
             for attempt in range(tries):
                 if self.requests >= 8192:
-                    raise DropError(Exit.NETWORK, "The request budget for this job was exhausted.")
+                    raise DropError(
+                        Exit.NETWORK, "Dropcord reached the request limit for this link."
+                    )
                 self.requests += 1
                 request = self.client.build_request(
                     method, wire, headers=base_headers, content=content
@@ -216,7 +221,9 @@ class Http:
                     response.next_request = None
                     if response.headers.get("cf-mitigated", "").casefold() == "challenge":
                         await response.aclose()
-                        raise BotVerificationRequired("The server returned a Cloudflare challenge.")
+                        raise BotVerificationRequired(
+                            "Cloudflare requires human verification for this request."
+                        )
                     if self.guest:
                         self.guest.remember(response, current_origin)
                     if (
@@ -240,14 +247,16 @@ class Http:
             await response.aclose()
             if endpoint_headers or method == "POST":
                 raise DropError(
-                    Exit.RESTRICTED, "The anonymous metadata endpoint redirected its request."
+                    Exit.RESTRICTED, "The site's public media lookup redirected unexpectedly."
                 )
             if not target or (wire.scheme == "https" and origin(target)[0] != "https"):
-                raise DropError(Exit.RESTRICTED, "The server returned an unsafe redirect.")
+                raise DropError(
+                    Exit.RESTRICTED, "The server redirected to a link Dropcord can't safely open."
+                )
             if origin(target) != current_origin:
                 base_headers.pop("Referer", None)
             url = target
-        raise DropError(Exit.NETWORK, "Too many redirects.")
+        raise DropError(Exit.NETWORK, "The link redirected too many times.")
 
     async def metadata(self, url: str, *, limit: int = METADATA) -> tuple[str, bytes]:
         async with self.open(url) as response:
@@ -258,25 +267,28 @@ def status_error(response: httpx.Response) -> DropError:
     status = response.status_code
     if status == 401 and response.headers.get("www-authenticate"):
         return AuthenticationRequired(
-            origin(str(response.url)), "The server requires authentication (HTTP 401)."
+            origin(str(response.url)),
+            "The server requires authentication for this request (HTTP 401).",
         )
     if status in {401, 402, 403, 407, 423, 451}:
-        return DropError(Exit.RESTRICTED, f"The server restricted access (HTTP {status}).")
+        return DropError(Exit.RESTRICTED, f"The server denied access (HTTP {status}).")
     if status == 429:
         delay = response.headers.get("retry-after", "")
         suffix = (
-            f" Retry after {delay} seconds."
+            f" Wait {delay} {'second' if delay == '1' else 'seconds'} before retrying."
             if delay.isascii() and delay.isdigit() and len(delay) < 9
             else " Try again later."
         )
-        return DropError(Exit.RATE_LIMITED, f"The server rate limited the request.{suffix}")
+        return DropError(Exit.RATE_LIMITED, f"The server is limiting requests (HTTP 429).{suffix}")
     if status == 410:
-        return DropError(Exit.EXPIRED, "The media link has expired or been removed (HTTP 410).")
+        return DropError(Exit.EXPIRED, "The media link expired or was removed (HTTP 410).")
     if status == 408 or status >= 500:
         return DropError(
             Exit.NETWORK, f"The server could not complete the request (HTTP {status})."
         )
-    return DropError(Exit.NO_MEDIA, f"The resource is unavailable (HTTP {status}).")
+    return DropError(
+        Exit.NO_MEDIA, f"The server didn't provide the requested media or page (HTTP {status})."
+    )
 
 
 def check_verification_page(url: str, html: bytes) -> None:
@@ -287,7 +299,7 @@ def check_verification_page(url: str, html: bytes) -> None:
         and b"js_challenge" in body
         and _REDDIT_CHALLENGE.search(body)
     ):
-        raise BotVerificationRequired("Reddit returned a verification form instead of the post.")
+        raise BotVerificationRequired("Reddit requires human verification for this post.")
     if all(
         marker in body
         for marker in (
@@ -296,7 +308,7 @@ def check_verification_page(url: str, html: bytes) -> None:
             b"verify to continue",
         )
     ):
-        raise BotVerificationRequired("The server returned a Cloudflare verification page.")
+        raise BotVerificationRequired("Cloudflare requires human verification for this request.")
 
 
 def length(response: httpx.Response) -> int | None:
@@ -318,7 +330,7 @@ def media_type(response: httpx.Response) -> str:
 
 def raw_stream(response: httpx.Response, size: int = CHUNK) -> AsyncIterator[bytes]:
     if response.headers.get("content-encoding", "identity").casefold() != "identity":
-        raise DropError(Exit.NO_MEDIA, "The server used an unsupported transfer encoding.")
+        raise DropError(Exit.NO_MEDIA, "The server sent the response in an unsupported encoding.")
     return response.aiter_raw(size)
 
 
@@ -327,14 +339,18 @@ async def read_small(
 ) -> bytes:
     extent = length(response)
     if extent is not None and extent > limit:
-        raise DropError(Exit.NO_MEDIA, "The resource exceeded the metadata size limit.")
+        raise DropError(Exit.NO_MEDIA, "The response is too large for a media details lookup.")
     result = bytearray(prefix)
     source = stream if stream is not None else raw_stream(response, min(limit + 1, CHUNK))
     try:
         async for block in source:
             if len(block) > limit - len(result):
-                raise DropError(Exit.NO_MEDIA, "The resource exceeded the metadata size limit.")
+                raise DropError(
+                    Exit.NO_MEDIA, "The response is too large for a media details lookup."
+                )
             result.extend(block)
     except httpx.TransportError as error:
-        raise DropError(Exit.NETWORK, "The metadata transfer was interrupted.") from error
+        raise DropError(
+            Exit.NETWORK, "The connection closed while reading media details."
+        ) from error
     return bytes(result)

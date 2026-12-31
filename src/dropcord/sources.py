@@ -27,7 +27,7 @@ def instagram_post(url: str) -> bool:
 
 def pinterest_pin_id(url: str) -> str | None:
     if under(host_of(url), "pinterest.com"):
-        # A Pinterest share link can land on the pin's public /sent/ page.
+        # Short Pinterest links can land on the pin's /sent/ page.
         pin = re.fullmatch(r"/pin/(?:[^/]+--)?(\d{1,24})(?:/sent)?/?", urlsplit(url).path)
         if pin:
             return pin[1]
@@ -57,8 +57,7 @@ def form(url: str) -> tuple[bool, bool]:
 
 
 def extractable_post(url: str) -> bool:
-    # The backends own URL matching. A homepage with no item reference is not
-    # a request to enumerate a site.
+    # Let extractors match item links. Skip bare homepages.
     parts = urlsplit(url)
     return bool(parts.path.strip("/") or parts.query)
 
@@ -69,7 +68,7 @@ async def _json(http: Http, endpoint: str) -> dict:
         record = json.loads(data)
     except (ValueError, RecursionError) as error:
         raise DropError(
-            Exit.NO_MEDIA, "The source returned invalid structured metadata."
+            Exit.NO_MEDIA, "The source sent media details Dropcord couldn't read."
         ) from error
     return record if isinstance(record, dict) else {}
 
@@ -98,7 +97,7 @@ async def peertube(http: Http, url: str) -> Resolution | None:
     ):
         raise DropError(Exit.RESTRICTED, "PeerTube has not enabled downloads for this video.")
     if record.get("isLive"):
-        raise DropError(Exit.NO_MEDIA, "Live broadcasts are unavailable for finite delivery.")
+        raise DropError(Exit.NO_MEDIA, "Dropcord saves completed videos. This broadcast is live.")
     items = []
     files = _objects(record.get("files"))
     for playlist in _objects(record.get("streamingPlaylists")):
@@ -217,7 +216,7 @@ async def archive(http: Http, url: str) -> Resolution | None:
         str(meta.get(key, "")).lower() in {"true", "1", "yes"}
         for key in ("access-restricted-item", "no-download", "nodownload")
     ):
-        raise DropError(Exit.RESTRICTED, "The Internet Archive item restricts downloading.")
+        raise DropError(Exit.RESTRICTED, "Internet Archive restricts downloads for this item.")
     license_value = meta.get("licenseurl")
     license = open_license(
         license_value[0]

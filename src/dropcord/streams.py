@@ -46,14 +46,14 @@ def manifest_type(prefix: bytes) -> Protocol | None:
     return None
 
 
-def _unavailable(message="The manifest uses an unsupported stream layout."):
+def _unavailable(message="Dropcord can't assemble this stream layout."):
     return DropError(Exit.PROCESSING, message)
 
 
 def _absolute(base: str, reference: object) -> str:
     if result := resource_url(base, reference):
         return result
-    raise _unavailable("The manifest contains an invalid media URL.")
+    raise _unavailable("The stream listing contains an invalid media link.")
 
 
 def _attrs(value: str) -> dict[str, str]:
@@ -86,7 +86,7 @@ def hls(url: str, payload: bytes, candidate: Candidate) -> Stream:
             key in {"#EXT-X-KEY", "#EXT-X-SESSION-KEY"}
             and _attrs(line.partition(":")[2]).get("METHOD") != "NONE"
         ):
-            raise DropError(Exit.RESTRICTED, "Encrypted or protected HLS media is unavailable.")
+            raise DropError(Exit.RESTRICTED, "This HLS stream is encrypted or protected.")
         if key in {"#EXT-X-DISCONTINUITY", "#EXT-X-GAP", "#EXT-X-DEFINE"}:
             raise _unavailable()
     audio_groups = {}
@@ -132,7 +132,7 @@ def hls(url: str, payload: bytes, candidate: Candidate) -> Stream:
             raise _unavailable()
         return Stream(variants, [])
     if "#EXT-X-ENDLIST" not in lines:
-        raise _unavailable("The HLS playlist is live or has no finite end.")
+        raise _unavailable("The HLS playlist is live or has no end marker.")
     segments: list[Segment] = []
     duration = 0.0
     time_tag = False
@@ -288,14 +288,14 @@ def dash(url: str, payload: bytes, option: Candidate) -> list[DashTrack]:
     try:
         root = XML.fromstring(payload, forbid_dtd=True, forbid_entities=True, forbid_external=True)
     except (XML.ParseError, DefusedXmlException, ValueError) as error:
-        raise _unavailable("The DASH manifest was malformed.") from error
+        raise _unavailable("Dropcord couldn't read the DASH stream listing.") from error
     for node in root.iter():
         node.tag = node.tag.rsplit("}", 1)[-1]
         if node.tag == "ContentProtection":
-            raise DropError(Exit.RESTRICTED, "Protected DASH media is unavailable.")
+            raise DropError(Exit.RESTRICTED, "This DASH stream is protected.")
     periods = root.findall("Period")
     if root.tag != "MPD" or root.get("type", "static") != "static" or len(periods) != 1:
-        raise _unavailable("DASH requires a finite, single-period presentation.")
+        raise _unavailable("Dropcord supports completed DASH streams with one period.")
     period = periods[0]
     period_base = _base(_base(url, root), period)
     duration = _seconds(period.get("duration", root.get("mediaPresentationDuration", "")))
@@ -380,10 +380,12 @@ async def _segments(http: Http, segments: list[Segment], path: Path) -> Path:
                         or not confirmed
                         or confirmed[:2] != segment.extent
                     ):
-                        raise _unavailable("The server did not confirm the stream segment range.")
+                        raise _unavailable(
+                            "The server didn't confirm the requested part of the stream."
+                        )
                     expected = confirmed[1] - confirmed[0] + 1
                 elif response.status_code != 200:
-                    raise _unavailable("The server returned an incomplete stream segment.")
+                    raise _unavailable("The server sent an incomplete stream segment.")
                 enough_space(path.parent, expected or 0)
                 size = 0
                 try:
@@ -393,9 +395,11 @@ async def _segments(http: Http, segments: list[Segment], path: Path) -> Path:
                         destination.write(data)
                         size += len(data)
                 except httpx.TransportError as error:
-                    raise DropError(Exit.NETWORK, "A stream segment was interrupted.") from error
+                    raise DropError(
+                        Exit.NETWORK, "The connection dropped while downloading a stream segment."
+                    ) from error
                 if not size or expected is not None and size != expected:
-                    raise _unavailable("A stream segment was incomplete.")
+                    raise _unavailable("A stream segment ended before it was complete.")
         destination.flush()
         os.fsync(destination.fileno())
     return path
@@ -469,4 +473,4 @@ async def _hls_track(
         if choice.audio_url:
             audio = (choice.audio_url, Protocol.HLS)
         url, payload = await http.metadata(choice.url)
-    raise _unavailable("The HLS playlist nesting limit was reached.")
+    raise _unavailable("Dropcord reached its limit on nested HLS playlists.")

@@ -21,7 +21,7 @@ def dropfiles(paths: Sequence[Path]) -> bytes:
         or len(paths) > 200
         or any(not path.is_absolute() or "\x00" in str(path) for path in paths)
     ):
-        raise DropError(Exit.CLIPBOARD, "The clipboard file list is invalid.")
+        raise DropError(Exit.CLIPBOARD, "Dropcord couldn't create a valid clipboard file list.")
     return struct.pack("<IiiII", 20, 0, 0, 0, 1) + ("\0".join(map(str, paths)) + "\0\0").encode(
         "utf-16-le"
     )
@@ -47,7 +47,7 @@ def dibv5(path: Path) -> bytes | None:
 class Clipboard:
     def __init__(self):
         if os.name != "nt":
-            raise DropError(Exit.CLIPBOARD, "The native clipboard requires Windows.")
+            raise DropError(Exit.CLIPBOARD, "Copying files to the clipboard requires Windows.")
         user = ctypes.WinDLL("user32", use_last_error=True)
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         shell = ctypes.WinDLL("shell32", use_last_error=True)
@@ -101,7 +101,7 @@ class Clipboard:
         else:
             raise DropError(
                 Exit.CLIPBOARD,
-                "Windows could not open the clipboard. Try again when it is available.",
+                "Windows couldn't open the clipboard. Try again in a moment.",
             )
         try:
             yield
@@ -110,39 +110,39 @@ class Clipboard:
 
     @contextmanager
     def references(self) -> Iterator[list[Path]]:
-        # The clipboard stays open while maintenance decides whether deletion is safe.
+        # Keep the clipboard open while checking which files can be deleted.
         with self.opened():
             if not self.has_format(CF_HDROP):
                 yield []
                 return
             data = self.get(CF_HDROP)
             if not data:
-                raise DropError(Exit.CLIPBOARD, "The clipboard file list could not be read safely.")
+                raise DropError(Exit.CLIPBOARD, "Dropcord couldn't read the clipboard file list.")
             count = self.query(data, 0xFFFFFFFF, None, 0)
             if not 0 < count <= 4096:
-                raise DropError(Exit.CLIPBOARD, "The clipboard file list could not be read safely.")
+                raise DropError(Exit.CLIPBOARD, "Dropcord couldn't read the clipboard file list.")
             paths = []
             for index in range(count):
                 length = self.query(data, index, None, 0)
                 if not 0 < length <= 32767:
-                    raise DropError(Exit.CLIPBOARD, "A clipboard path could not be read safely.")
+                    raise DropError(Exit.CLIPBOARD, "Dropcord couldn't read a clipboard file path.")
                 buffer = ctypes.create_unicode_buffer(length + 1)
                 if self.query(data, index, buffer, length + 1) != length:
-                    raise DropError(Exit.CLIPBOARD, "A clipboard path could not be read safely.")
+                    raise DropError(Exit.CLIPBOARD, "Dropcord couldn't read a clipboard file path.")
                 path = Path(buffer.value)
                 if not path.is_absolute():
-                    raise DropError(Exit.CLIPBOARD, "A clipboard path could not be read safely.")
+                    raise DropError(Exit.CLIPBOARD, "Dropcord couldn't read a clipboard file path.")
                 paths.append(path)
             yield paths
 
     def _allocate(self, payload: bytes):
         handle = self.allocate(0x0002, len(payload))
         if not handle:
-            raise DropError(Exit.CLIPBOARD, "Windows could not allocate clipboard memory.")
+            raise DropError(Exit.CLIPBOARD, "Windows couldn't reserve memory for the clipboard.")
         destination = self.lock(handle)
         if not destination:
             self.free(handle)
-            raise DropError(Exit.CLIPBOARD, "Windows could not lock clipboard memory.")
+            raise DropError(Exit.CLIPBOARD, "Windows couldn't access the clipboard memory.")
         try:
             ctypes.memmove(destination, payload, len(payload))
         finally:
@@ -170,16 +170,18 @@ class Clipboard:
                 memory[format_id] = self._allocate(content)
             owner = self.window(0, "STATIC", "Dropcord", 0, 0, 0, 0, 0, None, None, None, None)
             if not owner:
-                raise DropError(Exit.CLIPBOARD, "Windows could not create a clipboard owner.")
+                raise DropError(
+                    Exit.CLIPBOARD, "Windows couldn't create the window needed to copy files."
+                )
             with self.opened(owner, attempts=8):
                 if not self.empty():
                     raise DropError(
-                        Exit.CLIPBOARD, "Windows could not prepare the clipboard for delivery."
+                        Exit.CLIPBOARD, "Windows couldn't clear the clipboard to copy the files."
                     )
                 if not self.set(CF_HDROP, memory[CF_HDROP]):
                     raise DropError(
                         Exit.CLIPBOARD,
-                        "Windows cleared the clipboard but could not publish the files.",
+                        "Windows cleared the clipboard and then failed to copy the files.",
                     )
                 del memory[CF_HDROP]
                 for format_id, handle in list(memory.items()):

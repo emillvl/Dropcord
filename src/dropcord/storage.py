@@ -52,16 +52,16 @@ def reparse(stat: os.stat_result) -> bool:
 
 def enough_space(directory: Path, length: int) -> None:
     if shutil.disk_usage(directory).free < length + _SPACE_MARGIN:
-        raise DropError(Exit.STORAGE, "There is insufficient free space for the media.")
+        raise DropError(Exit.STORAGE, "There isn't enough disk space for this file.")
 
 
 def os_error(error: OSError, code: Exit) -> DropError:
     if error.errno in {errno.ENOSPC, errno.EDQUOT} or getattr(error, "winerror", 0) in {39, 112}:
-        return DropError(Exit.STORAGE, "There is insufficient free space for the media.")
+        return DropError(Exit.STORAGE, "There isn't enough disk space for this file.")
     message = (
-        "Windows could not write to the destination."
+        "Windows couldn't write to the output folder."
         if code is Exit.DESTINATION
-        else "Windows could not write to managed storage."
+        else "Windows couldn't write to the Dropcord cache."
     )
     return DropError(code, message)
 
@@ -70,24 +70,26 @@ def output_directory(directory: Path, managed: Path, *, create: bool = False) ->
     try:
         if os.name == "nt":
             if os.path.isreserved(directory) or str(directory).startswith(("\\\\?\\", "\\\\.\\")):
-                raise DropError(Exit.DESTINATION, "Use an ordinary Windows destination directory.")
+                raise DropError(
+                    Exit.DESTINATION, "Choose a Windows output folder with a regular path."
+                )
         destination = directory.resolve()
         if destination.is_relative_to(managed.resolve()):
-            raise DropError(
-                Exit.DESTINATION, "Choose a directory outside Dropcord managed storage."
-            )
+            raise DropError(Exit.DESTINATION, "Choose an output folder outside the Dropcord cache.")
         if create:
             destination.mkdir(parents=True, exist_ok=True)
             if destination.resolve() != destination:
-                raise DropError(Exit.DESTINATION, "The destination changed during preparation.")
+                raise DropError(
+                    Exit.DESTINATION,
+                    "The output folder changed while Dropcord was preparing the file.",
+                )
         return destination
     except OSError as error:
         raise os_error(error, Exit.DESTINATION) from error
 
 
 def finalize(temporary: Path, directory: Path, name: str) -> Path:
-    # Rename is no-overwrite on Windows. Hard-link installation gives the same
-    # behavior in the source test environment on other systems.
+    # A Windows rename preserves existing files. Other platforms use a hard link.
     stem, extension = os.path.splitext(name)
     for index in range(1, 10001):
         next_name = name if index == 1 else f"{stem} ({index}){extension}"
@@ -101,7 +103,9 @@ def finalize(temporary: Path, directory: Path, name: str) -> Path:
         except FileExistsError:
             continue
         return target
-    raise DropError(Exit.DESTINATION, "Too many files use the selected name.")
+    raise DropError(
+        Exit.DESTINATION, "Couldn't find an unused filename. Choose another output folder."
+    )
 
 
 def save(file: Path, directory: Path, name: str, managed: Path) -> Path:
@@ -124,7 +128,7 @@ def save(file: Path, directory: Path, name: str, managed: Path) -> Path:
         raise os_error(error, Exit.DESTINATION) from error
     finally:
         if temporary:
-            # A leftover stage has a unique .part name and was never published.
+            # Remove only the private .part file.
             try:
                 temporary.unlink(missing_ok=True)
             except OSError:

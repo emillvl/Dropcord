@@ -20,9 +20,10 @@ class Exit(IntEnum):
 
 
 class DropError(Exception):
-    def __init__(self, code: Exit, message: str):
+    def __init__(self, code: Exit, message: str, *, detail: str = ""):
         super().__init__(message)
         self.code = code
+        self.detail = detail
 
     @property
     def stops_discovery(self) -> bool:
@@ -30,11 +31,11 @@ class DropError(Exception):
 
 
 class AuthenticationRequired(DropError):
-    def __init__(self, origin: tuple[str, str, int], message: str):
-        super().__init__(Exit.RESTRICTED, message)
+    def __init__(self, origin: tuple[str, str, int], message: str, *, detail: str = ""):
+        super().__init__(Exit.RESTRICTED, message, detail=detail)
         self.origin = origin
 
 
 class BotVerificationRequired(DropError):
-    def __init__(self, detail: str = "The source requires human verification."):
-        super().__init__(Exit.RESTRICTED, f"Bot verification required. {detail}")
+    def __init__(self, message: str = "The site requires human verification.", *, detail: str = ""):
+        super().__init__(Exit.RESTRICTED, message, detail=detail)
