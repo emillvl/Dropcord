@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="196" viewBox="0 0 900 196">
+  <rect width="900" height="196" rx="12" fill="#fcf8ec"/>
+  <g fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <g stroke="#bc7621" stroke-width="2.5">
+      <path d="M245 98h100m-7-7 7 7-7 7m190-7h40q16 0 16-16V63q0-16 16-16h47m-7-7 7 7-7 7M565 98q19 0 19 18v17q0 16 16 16h47m-7-7 7 7-7 7"/>
+    </g>
+    <rect x="34" y="57" width="78" height="82" rx="6" fill="#302b27"/>
+    <path d="M42 130v-16l20-19 11 11 8-7 23 22v9z" fill="#f1a732"/>
+    <circle cx="87" cy="79" r="9" fill="#fbf0cb"/>
+    <g stroke="#352b23" stroke-width="3">
+      <rect x="413" y="43" width="48" height="55" rx="4"/>
+      <rect x="425" y="38" width="24" height="11" rx="4" fill="#efab40"/>
+      <path d="M425 64h24m-24 10h24m-24 10h14"/>
+      <path d="M673 137h15l5 6h20v23h-40z" fill="#f7b843"/>
+      <path d="M673 166l5-19h39l-5 19z" fill="#ffd387"/>
+      <path d="M687 52l19-22q10-7 6 4l-18 24z" fill="#ea9e2e"/>
+      <path d="M687 52q-8 0-9 8l-6 6q24 2 22-8z" fill="#a14834"/>
+    </g>
+  </g>
+  <g font-family="DejaVu Sans, sans-serif" font-size="20" fill="#302b27" font-weight="bold">
+    <text x="133" y="94">JPEG</text>
+    <text x="437" y="130" text-anchor="middle">Clipboard</text>
+    <text x="738" y="44">Paint</text>
+    <text x="738" y="146">File Explorer</text>
+    <g font-size="16" font-weight="normal" fill="#735333">
+      <text x="133" y="118" font-family="monospace">--copy</text>
+      <text x="437" y="154" text-anchor="middle">Ctrl + V</text>
+      <text x="738" y="67">Image pixels</text>
+      <text x="738" y="169">Original file</text>
+    </g>
+  </g>
+</svg>

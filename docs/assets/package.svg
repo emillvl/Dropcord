@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="154" height="28" viewBox="0 0 154 28" role="img" aria-label="Package Portable">
+  <rect width="154" height="28" fill="#342c26"/>
+  <rect x="78" width="76" height="28" fill="#5c6645"/>
+  <g fill="#fffaf1" font-family="DejaVu Sans, sans-serif" font-size="14" text-anchor="middle">
+    <text x="39" y="19">Package</text>
+    <text x="116" y="19">Portable</text>
+  </g>
+</svg>

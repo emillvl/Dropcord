@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="200" viewBox="0 0 900 200">
+  <rect width="900" height="200" rx="12" fill="#211f1d"/>
+  <path d="M0 41H900" stroke="#50473e"/>
+  <path d="M23 15l6 6-6 6m10 0h9" fill="none" stroke="#f4af42" stroke-width="2"/>
+  <text x="56" y="26" font-family="DejaVu Sans, sans-serif" font-size="15" fill="#ede4d7">Dropcord.cmd</text>
+  <path d="M782 21h12m32-6h11v11h-11zm42 0 11 11m0-11-11 11" fill="none" stroke="#d6ccbe" stroke-width="1.4"/>
+  <g font-family="DejaVu Sans Mono, monospace" font-size="18" fill="#fff8eb">
+    <text x="22" y="73"><tspan fill="#ffc261">dropcord&gt;</tspan> drop "https://mdn.github.io/shared-assets/videos/flower.mp4"</text>
+    <text x="22" y="99" fill="#c5bcb1">Finding media...</text>
+    <text x="22" y="125">Downloading <tspan fill="#ffc261">100%</tspan></text>
+    <text x="22" y="151" fill="#bbd9a7">Saved: C:\Users\Emil\Videos\flower.mp4</text>
+    <text x="22" y="179" fill="#ffc261">dropcord&gt;</text>
+    <path stroke="#fff8eb" stroke-width="2" d="M131 164v18"/>
+  </g>
+</svg>
