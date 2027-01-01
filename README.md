@@ -1,57 +1,131 @@
-# Dropcord
+<p align="center">
+  <img src="docs/assets/dropcord.png" alt="Dropcord" width="100%">
+</p>
 
-Dropcord downloads supported public media from a URL on Windows x64. It saves images, animations, video, and audio, and can copy supported files to the Windows clipboard.
+<p align="center">
+  Save public media from a link or copy it straight to the Windows clipboard.
+</p>
 
-## Run Dropcord
+<p align="center">
+  <strong><a href="https://github.com/emillvl/Dropcord/releases/download/v0.4.1/Dropcord-0.4.1-windows-x64.zip">Download for Windows x64</a></strong>
+  &nbsp; · &nbsp; <a href="https://github.com/emillvl/Dropcord/releases/tag/v0.4.1">v0.4.1</a>
+  &nbsp; · &nbsp; <a href="#commands">Commands</a>
+  &nbsp; · &nbsp; <a href="#supported-media">Supported media</a>
+  &nbsp; · &nbsp; <a href="#troubleshooting">Troubleshooting</a>
+</p>
 
-1. Download [Dropcord v0.4.1 for Windows x64](https://github.com/emillvl/Dropcord/releases/download/v0.4.1/Dropcord-0.4.1-windows-x64.zip).
-2. Right-click the ZIP and choose **Extract All**.
-3. In the extracted `Dropcord-0.4.1-windows-x64` folder, double-click `Dropcord.cmd`.
+## First download
 
-Keep `Dropcord.cmd` and the `bin` folder together. The package includes Python, the extractors, FFmpeg, and the browser it uses to inspect supported pages. It runs under a standard Windows account. The launcher sets PATH for its own Command Prompt session.
-
-For a local checkout with the built runtime under `dist\Dropcord`, use the `Dropcord.cmd` in the repository root.
-
-| Command | What it does |
-| --- | --- |
-| `drop "<url>"` | Save to the default Windows media folder. Images and animations go to Pictures, video to Videos, and audio to Music. |
-| `drop "<url>" --copy` | Download and copy supported files to the clipboard. |
-| `drop "<url>" --out "<directory>"` | Save to a folder you choose. Relative paths start at the prompt's working directory. Existing files keep their names. |
-| `drop "<url>" --info` | Show available media details without saving a file. |
-| `drop --clean` | Remove eligible files from Dropcord's temporary cache. |
-| `drop --help` | Show the command reference and examples. |
+1. Download the Windows x64 ZIP above, right-click it and choose **Extract All**.
+2. Open the extracted folder and double-click **`Dropcord.cmd`**.
+3. At the `dropcord>` prompt, try this sample video from MDN.
 
 ```cmd
 drop "https://mdn.github.io/shared-assets/videos/flower.mp4"
-drop "https://images-assets.nasa.gov/image/as11-40-5903/as11-40-5903~medium.jpg" --copy
+```
+
+Open **Videos** to find the clip. Dropcord sends stills and animations to **Pictures** and audio to **Music**. To save the same clip in a folder of your choice, add `--out`.
+
+```cmd
 drop "https://mdn.github.io/shared-assets/videos/flower.mp4" --out ".\Media"
 ```
 
-Put double quotes around the complete URL. Command Prompt expands `%NAME%` even inside quotes. If that pattern is part of the literal link, pass the URL to `drop.exe` from PowerShell in single quotes.
+The folder is portable. Keep `Dropcord.cmd` beside `bin` when you move it. The ZIP includes Python, FFmpeg, the media extractors and a browser for pages that need one. The launcher sets `PATH` only for the window it opens.
 
-## Compatibility
+<details>
+<summary>Verify the ZIP before extracting it</summary>
 
-Windows release checks saved a YouTube video with merged audio, Instagram Reels and photos, an Instagram carousel, X photos and video, and Pinterest JPEG and GIF files. They also saved direct NASA and MDN media, a Project Apollo Archive photo through page discovery, and an Internet Archive JPEG. The [acceptance results](docs/ACCEPTANCE.md) include sample coverage, and the [compatibility notes](docs/COMPATIBILITY.md) record site-specific results and limits.
+Open PowerShell in the folder containing the ZIP and run the following command.
 
-Supported images include JPEG, PNG, APNG, GIF, WebP, AVIF, BMP, and TIFF. HEIC depends on the file and bundled decoder. FFmpeg handles compatible video and audio formats such as MP4, MKV, WebM, MOV, MP3, AAC, WAV, FLAC, and Ogg. Direct saves preserve the downloaded bytes. Supported unencrypted, finite HLS and DASH streams can be assembled with their original codecs.
+```powershell
+Get-FileHash .\Dropcord-0.4.1-windows-x64.zip -Algorithm SHA256
+```
 
-Pinterest video metadata resolved in live checks. Video file delivery on those pins remains unverified. Mixed carousels and multi-item Pinterest pins have controlled test coverage. Site restrictions, rate limits, and expiring links can affect individual downloads.
+Compare the hash with the [published SHA-256 checksum](https://github.com/emillvl/Dropcord/releases/download/v0.4.1/Dropcord-0.4.1-windows-x64.zip.sha256). If they differ, discard the ZIP. The extracted folder also contains a `SHA256SUMS` file for individual files.
 
-## Clipboard and cache
+</details>
 
-Paste copied files after Dropcord exits. A compatible single still image also supplies a native Windows image format. Animations, audio, and supported collections are pasted as files, so the receiving app needs to accept file pastes. Use a save command for video and collections containing video.
+## Commands
 
-Temporary files live under `%LOCALAPPDATA%\Dropcord`. Cleanup keeps files referenced by the current clipboard. After maintenance first confirms that a file is no longer referenced, the cache keeps it for at least 24 more hours. A collection is copied only once every item is ready. A partial file save reports the files that succeeded and the items that failed.
+Replace `<url>` with the complete link, including any query parameters. Keep the quotes. Choose one option per URL.
+
+| Command | Result |
+| :--- | :--- |
+| `drop "<url>"` | Save to the Windows folder for that media type. |
+| `drop "<url>" --out "D:\Media"` | Save to a specific folder. Relative paths start in the current working directory. |
+| `drop "<url>" --copy` | Put the downloaded files on the clipboard. |
+| `drop "<url>" --info` | Inspect the available media without saving it. |
+| `drop --clean` | Remove expired files from the temporary cache. |
+| `drop --help` | Show commands and examples in the terminal. |
+
+### Try the clipboard
+
+Run this command, then press **Ctrl+V** in Paint or File Explorer.
+
+```cmd
+drop "https://images-assets.nasa.gov/image/as11-40-5903/as11-40-5903~medium.jpg" --copy
+```
+
+Paint gets the image. File Explorer gets the JPEG file. Both work after Dropcord exits.
+
+| What you copy | What you can paste |
+| :--- | :--- |
+| One compatible still | The image itself or the original file |
+| Animation or audio | A file, in an app that accepts file pastes |
+| Collection without video | All supported files together, in source order |
+| Video or a collection with video | Use `drop "<url>"` or `--out` to save it instead |
+
+Dropcord waits for the whole collection before updating the clipboard. When saving to disk, it keeps successful downloads and reports which items failed. You can’t select individual carousel items in v0.4.1.
+
+<details>
+<summary>How long do copied files stay on disk?</summary>
+
+Dropcord stores temporary files under `%LOCALAPPDATA%\Dropcord`. Cleanup leaves files on the current clipboard alone. Once a maintenance pass finds that the clipboard no longer references a file, Dropcord keeps it for at least another 24 hours. Run `drop --clean` to remove eligible files.
+
+</details>
+
+## Supported media
+
+| Source | What you can save |
+| :--- | :--- |
+| Instagram | Photos, Reels and carousels in post order |
+| Pinterest | Images, GIFs and videos from public pins, including short links |
+| YouTube | Videos with separate audio and video tracks merged into one file |
+| X | Photos and videos from public posts |
+| Direct links | Images, animations, video and audio. Direct downloads preserve the original bytes. |
+| Other public pages | Media that Dropcord can discover on the page, including tested examples from Flickr and the Internet Archive |
+
+The [Windows acceptance record](docs/ACCEPTANCE.md) lists the samples tested for v0.4.1. The maintainer confirmed Pinterest video downloads separately. See [compatibility notes](docs/COMPATIBILITY.md) for site restrictions and cases tested with local fixtures.
+
+<details>
+<summary>File formats and streams</summary>
+
+- **Images and animations** include JPEG, PNG, APNG, GIF, WebP, AVIF, BMP and TIFF. HEIC support depends on the file and bundled decoder.
+- **Video and audio** include MP4, MKV, WebM, MOV, MP3, AAC, WAV, FLAC and Ogg when the bundled FFmpeg build supports the codecs.
+- **Streaming media** can be assembled from compatible, unencrypted HLS and DASH streams with a defined end. Dropcord keeps the original codecs.
+
+</details>
 
 ## Privacy and access
 
-Dropcord starts only when you give it a URL or a command. Copying a link to the clipboard leaves it idle. Media retrieval runs independently of your browser and account. Dropcord uses anonymous requests, keeps guest request data scoped to the source lookup, and renders eligible pages in an isolated browser with a fresh context. Your personal browser data and login credentials stay outside Dropcord.
+Copying a link does nothing on its own. Dropcord requests the URL when you run a command. It uses anonymous requests and opens a fresh, isolated browser context when a page needs rendering. It leaves your personal browser profile, cookies and saved logins alone.
 
-If a site requires sign-in, human verification, or denies access, Dropcord reports the restriction. Use links you have permission to download. Set `DROPCORD_DIAGNOSTICS=1` for redacted details on stderr. Set `NO_COLOR=1` for plain terminal output.
+Use links you have permission to download. A post that opens in your signed-in browser may still require authentication, human verification or access that Dropcord doesn’t have.
 
-## Build
+## Troubleshooting
 
-Run these commands in Windows x64 PowerShell 7 from the repository root.
+| Symptom | What to do |
+| :--- | :--- |
+| Windows can’t find `drop` | Open `Dropcord.cmd` from the extracted folder. If the launcher can’t find `bin\drop.exe`, extract the full release ZIP again. |
+| A link works in your browser but fails in Dropcord | Run `drop "<url>" --info` to check for access restrictions. For an expired media link, try the original public post. |
+| A paste does nothing | Try File Explorer. Some apps accept image pixels but can’t paste files. |
+| A URL contains a literal `%NAME%` | Command Prompt expands environment variables even inside double quotes. From the extracted folder, use PowerShell with single quotes, as in `.\bin\drop.exe '<url>'`. |
+
+For redacted diagnostics on standard error, run `set DROPCORD_DIAGNOSTICS=1` in the Dropcord window and repeat the command. Use `set NO_COLOR=1` for plain output. Closing the window clears those session settings.
+
+## Build from source
+
+From the repository root, run these commands in PowerShell 7 on Windows x64.
 
 ```powershell
 .\scripts\build.ps1
@@ -60,6 +134,10 @@ Run these commands in Windows x64 PowerShell 7 from the repository root.
 .\.venv\Scripts\python.exe -m mypy src
 ```
 
-The build uses the checksummed inputs and dependency locks in `packaging`. Use `-Offline` when the inputs and wheels are already cached. The build writes the ZIP and its SHA-256 checksum to `dist`. The ZIP contains its own `SHA256SUMS` file for checking the extracted contents.
+The build uses the pinned dependencies and checksums in [packaging](packaging). If the inputs and wheels are already cached, run `.\scripts\build.ps1 -Offline`. The build writes the ZIP and checksum to `dist`. To try the built runtime in `dist\Dropcord`, launch `Dropcord.cmd` from the repository root.
 
-Dropcord's source uses the [Apache License 2.0](LICENSE). The Windows ZIP includes third-party notices. Review the bundled dependencies' redistribution terms before publishing the ZIP. See the [release notes](docs/RELEASE_NOTES.md) and [dependency and license records](docs/DEPENDENCIES.md).
+## License
+
+Dropcord’s source is licensed under [Apache 2.0](LICENSE). Bundled tools retain their own licenses. The Windows ZIP includes third-party notices and the gallery-dl 1.32.23 source archive. Review the [dependency and license records](docs/DEPENDENCIES.md) before redistributing the package.
+
+[Release notes](docs/RELEASE_NOTES.md) · [Performance measurements](docs/PERFORMANCE.md) · [Report an issue](https://github.com/emillvl/Dropcord/issues)
