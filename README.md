@@ -4,7 +4,11 @@ Dropcord downloads supported public media from a URL on Windows x64. It saves im
 
 ## Run Dropcord
 
-Extract the full Windows x64 ZIP and double-click `Dropcord.cmd`. Keep `bin` and its `_internal` folder together. The package includes Python, the extractors, FFmpeg, and the browser it uses to inspect supported pages. It runs under a standard Windows account. The launcher sets PATH for its own Command Prompt session.
+1. Download [Dropcord v0.4.1 for Windows x64](https://github.com/emillvl/Dropcord/releases/download/v0.4.1/Dropcord-0.4.1-windows-x64.zip).
+2. Right-click the ZIP and choose **Extract All**.
+3. In the extracted `Dropcord-0.4.1-windows-x64` folder, double-click `Dropcord.cmd`.
+
+Keep `Dropcord.cmd` and the `bin` folder together. The package includes Python, the extractors, FFmpeg, and the browser it uses to inspect supported pages. It runs under a standard Windows account. The launcher sets PATH for its own Command Prompt session.
 
 For a local checkout with the built runtime under `dist\Dropcord`, use the `Dropcord.cmd` in the repository root.
 
